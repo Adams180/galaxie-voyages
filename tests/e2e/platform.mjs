@@ -384,6 +384,12 @@ try {
   await articleRow.getByRole("link",{name:"Edit",exact:true}).click();
   await expect(news.getByRole("heading",{name:"Edit article",exact:true})).toBeVisible();
   const editUrl=news.url();
+  await news.locator('select[name="status"]').selectOption("scheduled");
+  await news.locator('input[name="scheduledFor"]').fill("2000-01-01T12:00");
+  await news.getByRole("button",{name:"Save",exact:true}).click();
+  await news.waitForURL("**?error=bad-schedule");
+  await expect(news.getByText("Choose a future publication date.",{exact:true})).toBeVisible();
+  await news.goto(editUrl);
   const oldEditor=await browser.newContext({storageState:await news.context().storageState()});
   const oldPage=await oldEditor.newPage();
   await oldPage.goto(editUrl);

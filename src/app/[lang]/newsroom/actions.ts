@@ -80,7 +80,7 @@ function readTranslation(
 export async function saveArticleAction(formData: FormData) {
   const actor = await requireActor();
   const id = String(formData.get("id") ?? "").trim() || undefined;
-  const lang = String(formData.get("lang") ?? "fr");
+  const lang = formData.get("lang") === "en" ? "en" : "fr";
 
   // Validate article identity: an update must reference an existing article.
   const existing = id ? await getArticle(id) : null;
@@ -114,7 +114,7 @@ export async function saveArticleAction(formData: FormData) {
   let scheduledFor: number | undefined;
   if (status === "scheduled") {
     const ts = new Date(scheduledForRaw).getTime();
-    if (!Number.isFinite(ts)) {
+    if (!Number.isFinite(ts) || ts <= Date.now()) {
       redirect(`/${lang}/newsroom/${id ?? "new"}?error=bad-schedule`);
     }
     scheduledFor = ts;
@@ -163,7 +163,7 @@ export async function saveArticleAction(formData: FormData) {
 export async function deleteArticleAction(formData: FormData) {
   const actor = await requireActor();
   const id = String(formData.get("id") ?? "").trim();
-  const lang = String(formData.get("lang") ?? "fr");
+  const lang = formData.get("lang") === "en" ? "en" : "fr";
   const existing = id ? await getArticle(id) : null;
   if (!existing) redirect(`/${lang}/newsroom?error=not-found`);
 
@@ -186,7 +186,7 @@ export async function setStatusAction(formData: FormData) {
   const actor = await requireActor();
   const id = String(formData.get("id") ?? "").trim();
   const status = coerceStatus(String(formData.get("status") ?? ""));
-  const lang = String(formData.get("lang") ?? "fr");
+  const lang = formData.get("lang") === "en" ? "en" : "fr";
   if (!status) redirect(`/${lang}/newsroom?error=bad-status`);
   const existing = id ? await getArticle(id) : null;
   if (!existing) redirect(`/${lang}/newsroom?error=not-found`);
@@ -211,7 +211,7 @@ export async function restoreRevisionAction(formData: FormData) {
   const actor = await requireActor();
   const id = String(formData.get("id") ?? "").trim();
   const rev = Number(formData.get("rev") ?? 0);
-  const lang = String(formData.get("lang") ?? "fr");
+  const lang = formData.get("lang") === "en" ? "en" : "fr";
   const existing = id ? await getArticle(id) : null;
   if (!existing || !Number.isInteger(rev) || rev < 1) {
     redirect(`/${lang}/newsroom?error=bad-request`);
@@ -239,7 +239,7 @@ export async function moderateCommentAction(formData: FormData) {
   const actor = await currentModerator();
   if (!actor) throw new Error("unauthorized");
   const id = String(formData.get("id") ?? "").trim();
-  const lang = String(formData.get("lang") ?? "fr");
+  const lang = formData.get("lang") === "en" ? "en" : "fr";
   const decision = String(formData.get("decision") ?? "");
   if (!id || (decision !== "approved" && decision !== "rejected")) {
     redirect(`/${lang}/newsroom/comments?error=bad-request`);
@@ -262,7 +262,7 @@ export async function deleteCommentAction(formData: FormData) {
   const actor = await currentModerator();
   if (!actor) throw new Error("unauthorized");
   const id = String(formData.get("id") ?? "").trim();
-  const lang = String(formData.get("lang") ?? "fr");
+  const lang = formData.get("lang") === "en" ? "en" : "fr";
   if (!id) redirect(`/${lang}/newsroom/comments?error=bad-request`);
   const ok = await logAudit({
     ts: Date.now(),
