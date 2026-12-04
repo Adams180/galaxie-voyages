@@ -101,6 +101,7 @@ export default async function NewsPage({ params }: PageProps<"/[lang]/news">) {
                       <div className="relative aspect-[16/9] w-full overflow-hidden bg-elevated">
                         <Image
                           src={a.image.url}
+                          unoptimized={a.image.url.startsWith("https://")}
                           alt={a.image.alt || t.title}
                           fill
                           sizes="(max-width: 896px) 100vw, 896px"

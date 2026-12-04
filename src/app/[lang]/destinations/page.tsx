@@ -2,7 +2,8 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDictionary, isLocale } from "@/lib/i18n";
-import { routes, routeIsBidirectional } from "@/lib/data";
+import { routeIsBidirectional } from "@/lib/data";
+import { siteRoutes } from "@/lib/platform/public-site";
 
 export default async function DestinationsPage({
   params,
@@ -18,11 +19,11 @@ export default async function DestinationsPage({
   const from = typeof sp.from === "string" ? sp.from : "";
   const to = typeof sp.to === "string" ? sp.to : "";
 
-  const touches = (r: { a: string; b: string }, city: string) =>
-    r.a === city || r.b === city;
-  const filtered = routes.filter(
-    (r) => (!from || touches(r, from)) && (!to || touches(r, to)),
-  );
+  const routes = await siteRoutes();
+  const filtered = routes.filter((route) => {
+    const matches=(origin:string,destination:string)=>(!from||origin===from)&&(!to||destination===to);
+    return matches(route.a,route.b)||(routeIsBidirectional(route)&&matches(route.b,route.a));
+  });
 
   return (
     <>
@@ -54,7 +55,7 @@ export default async function DestinationsPage({
                 return (
                 <tr key={r.code} className="transition hover:bg-band">
                   <td className="px-5 py-4 font-semibold text-fg">
-                    {r.a} <span className="text-accent">{twoWay ? "⇄" : "→"}</span> {r.b}
+                    {r.slug?<Link className="underline decoration-accent/60 underline-offset-4" href={`/${lang}/destinations/${r.slug}`}>{r.a} <span className="text-accent">{twoWay?"⇄":"→"}</span> {r.b}</Link>:<>{r.a} <span className="text-accent">{twoWay ? "⇄" : "→"}</span> {r.b}</>}
                     {r.popular && (
                       <span className="ml-2 rounded-full bg-gold-400/15 px-2 py-0.5 text-[0.65rem] font-semibold uppercase text-highlight">
                         {c.popular}
@@ -68,7 +69,7 @@ export default async function DestinationsPage({
                         {c.hours}
                       </>
                     ) : (
-                      <span className="text-faint">—</span>
+                    <span className="text-faint">—</span>
                     )}
                   </td>
                   <td className="px-5 py-4">

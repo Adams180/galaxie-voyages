@@ -4,11 +4,12 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import {
   currentPublisher,
-  publisherAllowlist,
+  currentModerator,
   signIn,
   signOut,
   authConfigured,
 } from "@/lib/auth";
+import { canAuthenticate } from "@/lib/platform/accounts";
 import {
   deleteArticle,
   getArticle,
@@ -33,19 +34,23 @@ async function requireActor() {
 /** Request a passwordless magic link (only for approved, non-revoked emails). */
 export async function requestSignInAction(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const lang = String(formData.get("lang") ?? "fr");
-  if (!authConfigured || !email || !publisherAllowlist.includes(email)) {
-    redirect(`/${lang}/newsroom/signin?error=unauthorized`);
+  const lang = formData.get("lang") === "en" ? "en" : "fr";
+  const workspace = formData.get("workspace") === "admin" ? "admin" : "newsroom";
+  if (authConfigured && email.length <= 254 && email.includes("@")) {
+    const admitted = await canAuthenticate(email).catch(() => false);
+    if (admitted) {
+      try {
+        await signIn("resend", { email, redirect: false, redirectTo: `/${lang}/${workspace}` });
+      } catch { /* Keep public sign-in responses neutral for all addresses. */ }
+    }
   }
-  await signIn("resend", {
-    email,
-    redirectTo: `/${lang}/newsroom`,
-  });
+  redirect(`/${lang}/${workspace}/signin?sent=1`);
 }
 
 export async function signOutAction(formData: FormData) {
-  const lang = String(formData.get("lang") ?? "fr");
-  await signOut({ redirectTo: `/${lang}/newsroom/signin` });
+  const lang = formData.get("lang") === "en" ? "en" : "fr";
+  const workspace = formData.get("workspace") === "admin" ? "admin" : "newsroom";
+  await signOut({ redirectTo: `/${lang}/${workspace}/signin` });
 }
 
 function readTranslation(
@@ -226,7 +231,8 @@ export async function restoreRevisionAction(formData: FormData) {
 }
 
 export async function moderateCommentAction(formData: FormData) {
-  const actor = await requireActor();
+  const actor = await currentModerator();
+  if (!actor) throw new Error("unauthorized");
   const id = String(formData.get("id") ?? "").trim();
   const lang = String(formData.get("lang") ?? "fr");
   const decision = String(formData.get("decision") ?? "");
@@ -248,7 +254,8 @@ export async function moderateCommentAction(formData: FormData) {
 }
 
 export async function deleteCommentAction(formData: FormData) {
-  const actor = await requireActor();
+  const actor = await currentModerator();
+  if (!actor) throw new Error("unauthorized");
   const id = String(formData.get("id") ?? "").trim();
   const lang = String(formData.get("lang") ?? "fr");
   if (!id) redirect(`/${lang}/newsroom/comments?error=bad-request`);

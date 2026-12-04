@@ -1,6 +1,8 @@
-import { contact } from "@/lib/data";
+import { siteContact } from "@/lib/platform/public-site";
 
-export default function FloatingContact({ label }: { label: string }) {
+export default async function FloatingContact({ label }: { label: string }) {
+  const contact = await siteContact();
+  if (!contact.whatsapp) return null;
   const wa = contact.whatsapp.replace(/[\s+]/g, "");
   return (
     <a

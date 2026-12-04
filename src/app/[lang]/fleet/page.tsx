@@ -3,6 +3,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { getDictionary, isLocale } from "@/lib/i18n";
 import { fleet } from "@/lib/data";
+import ManagedSections from "@/components/ManagedSections";
 
 export default async function FleetPage({ params }: PageProps<"/[lang]/fleet">) {
   const { lang } = await params;
@@ -100,6 +101,7 @@ export default async function FleetPage({ params }: PageProps<"/[lang]/fleet">) 
           })}
         </div>
       </section>
+      <ManagedSections lang={lang} module="fleet"/>
     </>
   );
 }
