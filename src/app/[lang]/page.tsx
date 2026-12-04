@@ -2,7 +2,11 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDictionary, isLocale } from "@/lib/i18n";
-import { routes, cities, company } from "@/lib/data";
+import { company } from "@/lib/data";
+import { imageFor, siteRoutes, text } from "@/lib/platform/public-site";
+import { publicRecords } from "@/lib/platform/catalog";
+import ManagedSections, { PublishedNotices } from "@/components/ManagedSections";
+import Image from "next/image";
 import HeroSlideshow from "@/components/HeroSlideshow";
 import Gallery from "@/components/Gallery";
 import Comments from "@/components/Comments";
@@ -15,10 +19,14 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
   if (!isLocale(lang)) notFound();
   const dict = await getDictionary(lang);
   const c = dict.common;
+  const [routes,pages] = await Promise.all([siteRoutes(),publicRecords("pages")]);
+  const cities = [...new Set(routes.flatMap((route)=>[route.a,route.b]))].sort();
+  const hero = pages.find((row)=>row.slug==="home-hero");
+  const heroImage = hero ? await imageFor(hero) : undefined;
 
   const stats = [
-    { value: company.stats.routes, label: dict.stats.routes },
-    { value: company.stats.cities, label: dict.stats.cities },
+    { value: routes.length, label: dict.stats.routes },
+    { value: cities.length, label: dict.stats.cities },
     { value: company.stats.passengersPerYear, label: dict.stats.passengers },
     { value: company.stats.onTime, label: dict.stats.onTime },
   ];
@@ -27,7 +35,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
     <>
       {/* ── Cinematic hero with photo slideshow ── */}
       <section className="relative isolate overflow-hidden">
-        <HeroSlideshow />
+        {heroImage?<Image src={heroImage} alt="" fill priority sizes="100vw" className="-z-10 object-cover brightness-50" unoptimized={heroImage.startsWith("/api/")}/>:<HeroSlideshow />}
 
         <div className="mx-auto max-w-6xl px-4 pb-28 pt-36 sm:px-6 sm:pb-40 sm:pt-48">
           <div data-reveal="fade" className="flex flex-wrap items-center gap-2">
@@ -44,7 +52,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
             style={delay(90)}
             className="mt-5 max-w-3xl text-4xl font-black leading-[1.05] tracking-tight text-white sm:text-6xl"
           >
-            {dict.hero.title}
+            {hero ? text(hero.data,"Title",lang) : dict.hero.title}
           </h1>
           <p
             data-reveal
@@ -58,7 +66,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
             style={delay(260)}
             className="mt-4 max-w-xl text-lg text-slate-300"
           >
-            {dict.hero.subtitle}
+            {hero ? text(hero.data,"Body",lang) : dict.hero.subtitle}
           </p>
           <div
             data-reveal
@@ -66,10 +74,10 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
             className="mt-8 flex flex-wrap gap-3"
           >
             <Link
-              href={`/${lang}/destinations`}
+              href={hero?.data.link?String(hero.data.link):`/${lang}/destinations`}
               className="gv-press gv-shine rounded-full bg-gold-400 px-6 py-3 text-sm font-semibold text-navy-900 transition hover:-translate-y-0.5 hover:bg-gold-300 hover:shadow-lg hover:shadow-gold-500/25"
             >
-              {dict.hero.ctaPrimary}
+              {hero ? text(hero.data,"Cta",lang)||dict.hero.ctaPrimary : dict.hero.ctaPrimary}
             </Link>
             <Link
               href={`/${lang}/contact`}
@@ -90,6 +98,8 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
           </div>
         </div>
       </section>
+      <PublishedNotices lang={lang}/>
+      <ManagedSections lang={lang} module="pages" filter="home-intro"/>
 
       {/* ── Stats ── */}
       <section className="border-y border-line bg-band">

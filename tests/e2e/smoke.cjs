@@ -7,16 +7,18 @@
 // irrelevant to layout / overflow / a11y). Results reflect the product.
 //
 //   pnpm build && node tests/e2e/smoke.cjs      (run after a CLEAN build)
-const { chromium } = require("playwright");
+const { chromium } = require("@playwright/test");
 const { spawn } = require("node:child_process");
-const { mkdirSync } = require("node:fs");
+const { mkdirSync, existsSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const PORT = process.env.E2E_PORT || "3300";
-const BASE = `http://localhost:${PORT}`;
+const BASE = `http://127.0.0.1:${PORT}`;
 const SHOTS =
   process.env.E2E_SHOTS ||
-  "/tmp/claude-0/-home-user-galaxie-voyages/f9929b5e-026c-5187-833f-93b1193df397/scratchpad/e2e";
+  join(tmpdir(), "galaxie-website-smoke");
 mkdirSync(SHOTS, { recursive: true });
 
 const VIEWPORTS = [
@@ -53,14 +55,17 @@ async function waitForServer() {
 }
 
 (async () => {
-  const server = spawn("pnpm", ["start"], {
-    env: { ...process.env, PORT, AUTH_SECRET: process.env.AUTH_SECRET || "e2e-secret" },
+  const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", PORT], {
+    env: { ...process.env, GV_CONTENT_LIVE: "false" },
     stdio: "ignore",
+    windowsHide: true,
   });
   let exitCode = 1;
   try {
     if (!(await waitForServer())) throw new Error("server did not start");
-    const browser = await chromium.launch();
+    const edge = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+    const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || (existsSync(edge) ? edge : undefined);
+    const browser = await chromium.launch({ executablePath });
 
     // Fresh context per load (prevents cross-navigation chunk caching); capture errors.
     async function withPage(vp, fn) {
@@ -92,6 +97,7 @@ async function waitForServer() {
           clip = await page
             .waitForFunction(
               () => getComputedStyle(document.documentElement).overflowX === "clip",
+              null,
               { timeout: 4000 },
             )
             .then(() => true)
@@ -99,7 +105,7 @@ async function waitForServer() {
           if (!clip) await sleep(1500); // let the server breathe, then retry
         }
         if (!clip) {
-          console.log(`  i  skipped @ ${vp.name}: stylesheet did not load (sandbox asset 500)`);
+          ok(false, `stylesheet did not load @ ${vp.name}`);
           return;
         }
         await page.waitForTimeout(200);
@@ -152,7 +158,7 @@ async function waitForServer() {
       const unlabeled = await page.evaluate(() => {
         const c = [...document.querySelectorAll("input, textarea, select")];
         return c.filter((el) => {
-          if (el.type === "hidden") return false;
+          if (el.type === "hidden" || el.hidden) return false;
           const id = el.getAttribute("id");
           const hasFor = id && document.querySelector(`label[for="${id}"]`);
           return !(hasFor || el.closest("label") || el.getAttribute("aria-label"));

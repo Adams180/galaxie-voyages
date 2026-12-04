@@ -10,12 +10,14 @@ export const dynamic = "force-dynamic";
 
 export default async function NewArticlePage({
   params,
+  searchParams,
 }: PageProps<"/[lang]/newsroom/new">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   await requirePublisher(lang);
   const dict = await getDictionary(lang);
   const nr = dict.newsroom;
+  const { error } = await searchParams;
 
   return (
     <section className="mx-auto max-w-3xl px-4 py-24 sm:px-6">
@@ -34,6 +36,7 @@ export default async function NewArticlePage({
           labels={nr}
           article={null}
           uploadEnabled={!!process.env.BLOB_READ_WRITE_TOKEN}
+          error={typeof error === "string" ? error : undefined}
         />
       </div>
     </section>

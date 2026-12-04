@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { notFound } from "next/navigation";
 import { getDictionary, isLocale } from "@/lib/i18n";
+import ManagedSections from "@/components/ManagedSections";
 import ServiceRequestForm from "@/components/ServiceRequestForm";
 
 const delay = (ms: number) => ({ "--reveal-delay": `${ms}ms` }) as CSSProperties;
@@ -145,6 +146,7 @@ export default async function ServicesPage({
           </div>
         </div>
       </section>
+      <ManagedSections lang={lang} module="services"/>
     </>
   );
 }

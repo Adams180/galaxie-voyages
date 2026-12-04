@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDictionary, isLocale } from "@/lib/i18n";
 import { ensureCommentsMigrated, listApproved, listPending } from "@/lib/comments";
-import { requirePublisher } from "../guard";
+import { currentModerator } from "@/lib/auth";
+import { redirect } from "next/navigation";
 import { moderateCommentAction, deleteCommentAction } from "../actions";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
@@ -14,7 +15,7 @@ export default async function CommentsModerationPage({
 }: PageProps<"/[lang]/newsroom/comments">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  await requirePublisher(lang);
+  if (!await currentModerator()) redirect(`/${lang}/admin/signin`);
   const dict = await getDictionary(lang);
   const nr = dict.newsroom;
   await ensureCommentsMigrated();

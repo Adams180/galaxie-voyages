@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { getDictionary, isLocale } from "@/lib/i18n";
-import { contact } from "@/lib/data";
+import { siteContact } from "@/lib/platform/public-site";
 import ContactForm from "@/components/ContactForm";
 
 export default async function ContactPage({
@@ -8,6 +8,7 @@ export default async function ContactPage({
 }: PageProps<"/[lang]/contact">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
+  const contact = await siteContact();
   const dict = await getDictionary(lang);
   const ct = dict.contact;
   const c = dict.common;

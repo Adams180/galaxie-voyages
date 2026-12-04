@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 
 export default async function EditArticlePage({
   params,
+  searchParams,
 }: PageProps<"/[lang]/newsroom/[id]">) {
   const { lang, id } = await params;
   if (!isLocale(lang)) notFound();
@@ -19,6 +20,7 @@ export default async function EditArticlePage({
   const nr = dict.newsroom;
   const article = await getArticle(id);
   if (!article) notFound();
+  const { error } = await searchParams;
 
   return (
     <section className="mx-auto max-w-3xl px-4 py-24 sm:px-6">
@@ -37,6 +39,7 @@ export default async function EditArticlePage({
           labels={nr}
           article={article}
           uploadEnabled={!!process.env.BLOB_READ_WRITE_TOKEN}
+          error={typeof error === "string" ? error : undefined}
         />
       </div>
     </section>

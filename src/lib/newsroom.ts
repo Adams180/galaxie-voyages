@@ -55,6 +55,24 @@ redis.call("SET", KEYS[2], ARGV[2])
 redis.call("ZADD", KEYS[3], ARGV[3], ARGV[1])
 return 1
 `;
+const SAVE_ARTICLE_ATOMIC = `
+local existing = redis.call("GET", KEYS[1])
+local slugOwner = redis.call("GET", KEYS[2])
+if slugOwner ~= ARGV[2] then return 0 end
+if existing then
+  if tonumber(cjson.decode(existing).updatedAt) ~= tonumber(ARGV[1]) then
+    if KEYS[2] ~= KEYS[4] and cjson.decode(existing).slug ~= ARGV[5] then redis.call("DEL", KEYS[2]) end
+    return 0
+  end
+elseif ARGV[1] ~= "" then
+  if KEYS[2] ~= KEYS[4] then redis.call("DEL", KEYS[2]) end
+  return 0
+end
+redis.call("SET", KEYS[1], ARGV[3])
+redis.call("ZADD", KEYS[3], ARGV[4], ARGV[2])
+if KEYS[2] ~= KEYS[4] and redis.call("GET", KEYS[4]) == ARGV[2] then redis.call("DEL", KEYS[4]) end
+return 1
+`;
 const parse = <T>(x: unknown): T =>
   typeof x === "string" ? (JSON.parse(x) as T) : (x as T);
 
@@ -119,8 +137,9 @@ export async function saveArticle(
   editor: { email: string; name?: string },
 ): Promise<Article | null> {
   if (!redis) return null;
-  const now = Date.now();
   const existing = input.id ? await getArticle(input.id) : null;
+  if (input.id && (!existing || (input.expectedUpdatedAt !== undefined && input.expectedUpdatedAt !== existing.updatedAt))) return null;
+  const now = Math.max(Date.now(), (existing?.updatedAt ?? 0) + 1);
   const id = existing?.id ?? input.id ?? randomUUID();
 
   const primaryTitle =
@@ -139,7 +158,7 @@ export async function saveArticle(
 
   const revisions = existing?.revisions ?? [];
   const nextRev: ArticleRevision = {
-    rev: revisions.length + 1,
+    rev: (revisions.at(-1)?.rev ?? 0) + 1,
     ts: now,
     editorEmail: editor.email,
     status: input.status,
@@ -163,12 +182,11 @@ export async function saveArticle(
     legacy: existing?.legacy,
   };
 
-  // Maintain slug index (free an old slug if it changed).
-  if (existing && existing.slug !== slug) await redis.del(SLUG(existing.slug));
-  await redis.set(KEY(id), JSON.stringify(article));
-  await redis.set(SLUG(slug), id);
-  await redis.zadd(INDEX, { score: article.createdAt, member: id });
-  return article;
+  const saved = await redis.eval<string[], number>(SAVE_ARTICLE_ATOMIC,
+    [KEY(id), SLUG(slug), INDEX, SLUG(existing?.slug ?? slug)],
+    [existing && Number.isFinite(existing.updatedAt) ? String(existing.updatedAt) : "",
+      id, JSON.stringify(article), String(article.createdAt), slug]);
+  return saved === 1 ? article : null;
 }
 
 /** Restore a prior revision as a new current revision. */
@@ -185,6 +203,7 @@ export async function restoreRevision(
     {
       id,
       slug: a.slug,
+      expectedUpdatedAt: a.updatedAt,
       status: target.status,
       primaryLocale: a.primaryLocale,
       translations: target.translations,
@@ -206,6 +225,7 @@ export async function setStatus(
     {
       id,
       slug: a.slug,
+      expectedUpdatedAt: a.updatedAt,
       status,
       primaryLocale: a.primaryLocale,
       translations: a.translations,

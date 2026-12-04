@@ -9,6 +9,9 @@ import FloatingContact from "@/components/FloatingContact";
 import RevealObserver from "@/components/RevealObserver";
 import ScrollProgress from "@/components/ScrollProgress";
 import BackToTop from "@/components/BackToTop";
+import { siteNavigation } from "@/lib/platform/public-site";
+
+export const dynamic = "force-dynamic";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -27,6 +30,7 @@ export async function generateMetadata({
   if (!isLocale(lang)) return {};
   const dict = await getDictionary(lang);
   return {
+    metadataBase: new URL("https://www.galaxievoyages.cm"),
     title: dict.meta.title,
     description: dict.meta.description,
     verification: {
@@ -42,10 +46,12 @@ export default async function LangLayout({
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const dict = await getDictionary(lang);
+  const managedLinks = await siteNavigation(lang);
 
   return (
     <html
       lang={lang}
+      data-scroll-behavior="smooth"
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
@@ -53,11 +59,13 @@ export default async function LangLayout({
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <ScrollProgress />
         <RevealObserver />
-        <SiteHeader lang={lang} nav={dict.nav} themeLabel={dict.common.theme} />
+        <div className="gv-site-only contents"><SiteHeader lang={lang} nav={dict.nav} themeLabel={dict.common.theme} managedLinks={managedLinks.filter((row)=>!row.footer)} /></div>
         <main className="flex-1">{children}</main>
-        <SiteFooter lang={lang} dict={dict} />
-        <FloatingContact label={dict.common.whatsapp} />
-        <BackToTop label={dict.common.backToTop} />
+        <div className="gv-site-only contents">
+          <SiteFooter lang={lang} dict={dict} managedLinks={managedLinks.filter((row)=>row.footer)} />
+          <FloatingContact label={dict.common.whatsapp} />
+          <BackToTop label={dict.common.backToTop} />
+        </div>
       </body>
     </html>
   );

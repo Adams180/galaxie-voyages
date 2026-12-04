@@ -22,10 +22,12 @@ export default function SiteHeader({
   lang,
   nav,
   themeLabel,
+  managedLinks = [],
 }: {
   lang: string;
   nav: NavLabels;
   themeLabel: string;
+  managedLinks?: {id:string;href:string;label:string}[];
 }) {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -38,7 +40,7 @@ export default function SiteHeader({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const links = [
+  const links: {href:string;label:string;exact?:boolean}[] = [
     { href: `/${lang}`, label: nav.home, exact: true },
     { href: `/${lang}/destinations`, label: nav.destinations },
     { href: `/${lang}/services`, label: nav.offers },
@@ -47,6 +49,8 @@ export default function SiteHeader({
     { href: `/${lang}/news`, label: nav.news },
     { href: `/${lang}/about`, label: nav.about },
     { href: `/${lang}/contact`, label: nav.contact },
+    { href: `/${lang}/lost-found`, label: lang==="fr"?"Objets retrouvés":"Lost and Found" },
+    ...managedLinks.filter((link)=>!link.href.startsWith("https:")),
   ];
 
   const isActive = (href: string, exact?: boolean) =>
