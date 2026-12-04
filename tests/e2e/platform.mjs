@@ -369,6 +369,28 @@ try {
   await expect(tech.getByText("Synthetic enquiry")).toHaveCount(0);
   verify("Scoped contact inbox, origin refusal, idempotent receipt, closed-record retention and legal hold");
 
+  const stableProjection=origin+"/en/destinations";
+  assert.match(await clean.request.get(stableProjection).then((response)=>response.text()),/Djoum/);
+  const recoveryFixture={...enquiryFixture,message:"Synthetic outage retry",requestId:randomUUID()};
+  docker(["pause",pgName]);
+  try {
+    const [published,failedWrite]=await Promise.all([
+      clean.request.get(stableProjection),
+      publicPost(clean,origin,"/api/contact",recoveryFixture),
+    ]);
+    assert.equal(published.status(),200);
+    assert.match(await published.text(),/Djoum/);
+    assert.equal(failedWrite.status(),503);
+    assert.deepEqual(await failedWrite.json(),{error:"unavailable"});
+  } finally {
+    docker(["unpause",pgName]);
+  }
+  const recovered=await publicPost(clean,origin,"/api/contact",recoveryFixture);
+  assert.equal(recovered.status(),202);
+  const recoveredReference=(await recovered.json()).reference;
+  assert.equal((await pool.query("SELECT count(*)::int AS count FROM gv.enquiry WHERE reference=$1",[recoveredReference])).rows[0].count,1);
+  verify("PostgreSQL interruption preserves published projection, refuses writes and permits exact retry");
+
   const article=await clean.request.post(origin+"/api/news",{headers:{"x-news-token":legacyToken},data:{title:"Synthetic legacy item",body:"Fixture legacy content"}});
   assert.equal(article.status(),201);
   // Existing Redis newsroom remains the live legacy data authority in the fixture.

@@ -12,21 +12,30 @@ export function database() {
   const connectionString = process.env.GV_DATABASE_URL;
   if (!connectionString) throw new PlatformError("unavailable");
   if (process.env.VERCEL && new URL(connectionString).searchParams.get("sslmode") !== "verify-full") throw new PlatformError("unavailable");
-  return pool ??= new Pool({ connectionString, max: 4, connectionTimeoutMillis: 2500, statement_timeout: 4500 });
+  if (!pool) {
+    pool = new Pool({ connectionString, max: 4, connectionTimeoutMillis: 2500, statement_timeout: 4500, query_timeout: 5500 });
+    pool.on("error", () => console.error("Galaxie database connection lost."));
+  }
+  return pool;
 }
 
 export async function transaction<T>(operation: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await database().connect();
+  let discard = false;
   try {
     await client.query("BEGIN");
     const result = await operation(client);
     await client.query("COMMIT");
     return result;
   } catch (error) {
-    await client.query("ROLLBACK");
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      discard = true;
+    }
     throw error;
   } finally {
-    client.release();
+    client.release(discard);
   }
 }
 
