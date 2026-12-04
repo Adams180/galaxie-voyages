@@ -260,12 +260,13 @@ export async function Recovery({lang,actor,query,mode,record}:{lang:Lang;actor:A
         <Form lang={lang} area="recovery" record={item} operation="evidence"><label>{phrase(lang,"Justificatif privé (JPEG ou PNG, 2 Mo)","Private evidence (JPEG or PNG, 2 MB)")}<input type="file" name="file" accept="image/jpeg,image/png" required/></label><Submit secondary>{phrase(lang,"Charger le justificatif","Upload evidence")}</Submit></Form>
         <ul>{evidence.map((file)=><li key={file.id}><a href={`/api/platform/evidence/${file.id}`}>{phrase(lang,"Télécharger le justificatif","Download private evidence")}</a></li>)}</ul>
       </>:<>
-        <Form lang={lang} area="claims" record={item}>
+        {notes&&["pending","review","verified"].includes(item.state)&&<><Form lang={lang} area="claims" record={item}>
           {!item.item_id&&<label>{phrase(lang,"Identifiant de l’objet après vérification","Item identifier after verification")}<input name="item" maxLength={36}/></label>}
           <label><input name="confirm" type="checkbox"/>{phrase(lang,"J’ai vérifié la preuve de propriété en personne.","I verified proof of ownership in person.")}</label>
           <div className="gv-ad-operation">{["assign","verify","reject"].map((op)=><Submit name="op" value={op} key={op} secondary>{label(lang,op)}</Submit>)}</div>
         </Form>
-        <Form lang={lang} area="claims" record={item} operation="reply"><label>{phrase(lang,"Réponse validée consignée","Record an approved response")}<textarea name="message" rows={4} required/></label><Submit>{label(lang,"reply")}</Submit></Form>
+        <Form lang={lang} area="claims" record={item} operation="reply"><label>{phrase(lang,"Réponse validée consignée","Record an approved response")}<textarea name="message" rows={4} required/></label><Submit>{label(lang,"reply")}</Submit></Form></>}
+        {notes&&!item.item_id&&hasCapability(actor,"discover",item)&&<Form lang={lang} area="claims" record={item} operation={item.legal_hold?"release-hold":"hold"}><Submit secondary>{label(lang,item.legal_hold?"release-hold":"hold")}</Submit></Form>}
         {messages.map((message,i)=><p key={i}>{date(message.date,lang)} · {message.text}</p>)}
       </>}
     </section>;
@@ -308,11 +309,12 @@ export async function Inbox({lang,actor,query,record}:{lang:Lang;actor:Actor;que
     const options=await lookupOptions(actor);
     return <section className="gv-ad-panel"><h2>{item.reference}</h2><p><Badge lang={lang} value={item.state}/></p>
       {data&&<dl className="gv-ad-private">{Object.entries(data).map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>}
-      <Form lang={lang} area="inbox" record={item}><div className="gv-ad-operation">
+      {data&&<><Form lang={lang} area="inbox" record={item}><div className="gv-ad-operation">
         {["assign","review","resolved","spam"].map((op)=><Submit name="op" value={op} key={op} secondary>{label(lang,op)}</Submit>)}
       </div></Form>
       <Form lang={lang} area="inbox" record={item} operation="dispatch"><label>{phrase(lang,"Agence destinataire","Assigned agency")}<ScopeField lang={lang} options={options} kind="agencies" name="agency" required/></label><Submit secondary>{label(lang,"dispatch")}</Submit></Form>
       <Form lang={lang} area="inbox" record={item} operation="note"><label>{phrase(lang,"Note interne ou réponse consignée","Internal note or recorded response")}<textarea name="message" rows={4} required/></label><Submit>{label(lang,"note")}</Submit></Form>
+      {hasCapability(actor,"users",globalScope)&&<Form lang={lang} area="inbox" record={item} operation={item.legal_hold?"release-hold":"hold"}><Submit secondary>{label(lang,item.legal_hold?"release-hold":"hold")}</Submit></Form>}</>}
       {messages.map((message,index)=><p key={index}>{date(message.date,lang)} · {message.text}</p>)}
     </section>;
   }

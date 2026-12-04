@@ -67,11 +67,15 @@ export async function listAccounts(actor: Actor, page: number, query: string) {
 }
 
 export async function changeAccount(actor: Actor, operation: string, form: FormData) {
-  if (!actor.id || !hasCapability(actor, "users", globalScope)) throw new PlatformError("denied");
+  const sessionAt = actor.sessionAt;
+  if (!actor.id || !sessionAt || !hasCapability(actor, "users", globalScope)) throw new PlatformError("denied");
   if (!actor.fresh) throw new PlatformError("reauthenticate");
   await transaction(async (db) => {
     await db.query("SELECT pg_advisory_xact_lock(3967103)");
-    const authority = await db.query("SELECT 1 FROM gv.account a JOIN gv.assignment g ON g.account_id=a.id WHERE a.id=$1 AND a.status='active' AND g.bundle IN ('technical','corporate')", [actor.id]);
+    const authority = await db.query(`SELECT 1 FROM gv.account a JOIN gv.assignment g ON g.account_id=a.id
+      WHERE a.id=$1 AND a.status='active' AND a.sessions_after<=$2
+        AND g.bundle IN ('technical','corporate') AND g.agency_id IS NULL AND g.itinerary_id IS NULL`,
+      [actor.id, new Date(sessionAt)]);
     if (!authority.rowCount) throw new PlatformError("denied");
     if (operation === "invite") {
       const email = field(form, "email", 254, true).toLowerCase();

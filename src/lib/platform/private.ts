@@ -47,7 +47,15 @@ export async function receipt(db: PoolClient, purpose: string, token: string, va
 }
 
 export async function publicJson(request: Request): Promise<Record<string, unknown>> {
-  if (request.headers.get("origin") !== new URL(request.url).origin || !request.headers.get("content-type")?.startsWith("application/json")) throw new PlatformError("invalid");
+  const url = new URL(request.url);
+  const origin = request.headers.get("origin");
+  // Next may supply an internal request URL. Host is the browser-facing
+  // authority. Vercel terminates HTTPS before forwarding to the function.
+  const host = request.headers.get("host");
+  const protocol = process.env.VERCEL ? "https:" : url.protocol;
+  const browserOrigin = host ? `${protocol}//${host.toLowerCase()}` : url.origin;
+  const mediaType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+  if (origin !== browserOrigin || mediaType !== "application/json") throw new PlatformError("invalid");
   const reader = request.body?.getReader();
   if (!reader) throw new PlatformError("invalid");
   const chunks: Uint8Array[] = [];

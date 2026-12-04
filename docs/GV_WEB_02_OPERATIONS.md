@@ -20,6 +20,7 @@ Open `/en/admin` for the English interface. Access is invitation-only. Escalate 
 - **Objets et documents retrouvés** enregistre la date et le lieu, le minimum requis et l’agence qui détient l’objet. Un voyage inconnu reste vide. Ne placez aucun document d’identité dans la médiathèque.
 - Un transfert comporte deux actes. L’agence d’origine le propose et l’agence destinataire confirme avoir reçu l’objet physiquement. À la remise, vérifiez le titulaire selon la procédure approuvée, consignez la validation de la demande puis la remise physique.
 - **Messages et demandes** contient les demandes reçues lorsque la base est disponible. Affectez-les à l’agence compétente et consignez le suivi. La réception par le site et l’envoi par courriel sont des opérations distinctes.
+- L’administration centrale peut suspendre la suppression des échanges liés à une demande close. Une fois le délai approuvé écoulé, la tâche de maintenance efface les données personnelles des demandes rejetées sans objet associé et des messages classés ou résolus. La référence et le journal restent disponibles.
 - Les collaborateurs n’utilisent que les dossiers de leur portée. En cas de doute, utilisez le canal interne approuvé pour demander une décision centrale.
 
 ## Administration

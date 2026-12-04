@@ -3,10 +3,10 @@ import { audit, database, field, id, PlatformError, revision, transaction } from
 import { assertScope } from "./catalog";
 import { contactMail, emailAddress } from "./config";
 import { checkWriter } from "./accounts";
-import { hasCapability, type Actor, type Scope } from "./permissions";
+import { globalScope, hasCapability, type Actor, type Scope } from "./permissions";
 import { publicField, receipt, reference, seal, unseal } from "./private";
 
-type Entry = Scope & {id:string;reference:string;category:string;assigned_to:string|null;state:string;revision:number;private_payload:Buffer|null;created_at:Date};
+type Entry = Scope & {id:string;reference:string;category:string;assigned_to:string|null;state:string;revision:number;private_payload:Buffer|null;created_at:Date;legal_hold:boolean};
 const topics = ["contact","rental","deposit"] as const;
 const allowed = ["name","phone","email","message","departureDate","returnDate","pickup","destination","passengers","busType","dropoffDate","pickupDate","returnDestination"] as const;
 
@@ -82,6 +82,13 @@ export async function changeEnquiry(actor:Actor, operation:string,form:FormData)
     const row=(await db.query<Entry>("SELECT *,NULL::uuid itinerary_id FROM gv.enquiry WHERE id=$1 FOR UPDATE",[id(field(form,"id",36,true))])).rows[0];
     if (!row || !hasCapability(actor,"enquiries",row)) throw new PlatformError("missing");
     if (row.revision!==revision(form)) throw new PlatformError("conflict");
+    if (!row.private_payload) throw new PlatformError("invalid");
+    if (operation==="hold" || operation==="release-hold") {
+      if (!actor.fresh || !hasCapability(actor,"users",globalScope)) throw new PlatformError("denied");
+      await db.query("UPDATE gv.enquiry SET legal_hold=$2,revision=revision+1 WHERE id=$1",[row.id,operation==="hold"]);
+      await audit(db,actorId,"enquiry-"+operation,row.id,row);
+      return;
+    }
     if (operation==="dispatch") {
       const agency=id(field(form,"agency",36,true));
       const scope={agency_id:agency,itinerary_id:null};
@@ -96,7 +103,8 @@ export async function changeEnquiry(actor:Actor, operation:string,form:FormData)
     } else if (["resolved","spam","review"].includes(operation)) {
       await db.query("UPDATE gv.enquiry SET state=$2 WHERE id=$1",[row.id,operation]);
     } else throw new PlatformError("invalid");
-    await db.query("UPDATE gv.enquiry SET revision=revision+1 WHERE id=$1",[row.id]);
+    await db.query(`UPDATE gv.enquiry SET revision=revision+1,
+      closed_at=CASE WHEN state IN ('resolved','spam') THEN clock_timestamp() ELSE NULL END WHERE id=$1`,[row.id]);
     await audit(db,actorId,"enquiry-"+operation,row.id,row);
   });
 }

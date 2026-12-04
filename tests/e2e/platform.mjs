@@ -91,6 +91,7 @@ async function fixture() {
     GV_FIXTURE:"local", GV_FIXTURE_MAILBOX:`http://127.0.0.1:${edgePort}/mail`, GV_VERIFIED_SENDER_DOMAIN:"example.invalid",
     AUTH_EMAIL_FROM:"Galaxie Fixture <office@example.invalid>", NEWS_PUBLISHER_EMAILS:emails.news,
     GV_BOOTSTRAP_EMAIL:emails.tech, GV_PRIVATE_DATA_KEY:randomBytes(32).toString("hex"), GV_RECOVERY_RETENTION_DAYS:"1",
+    GV_CLAIM_RETENTION_DAYS:"1", GV_ENQUIRY_RETENTION_DAYS:"1", GV_CRON_SECRET:randomBytes(32).toString("hex"), GV_NOTIFY_APPROVED:"false",
     GV_PRIVATE_SCAN_URL:`http://127.0.0.1:${edgePort}/scan`, GV_PRIVATE_SCAN_TOKEN:"synthetic-fixture-scan",
     NEWS_ADMIN_TOKEN:randomBytes(16).toString("hex"), NEWS_LEGACY_CUTOVER:"false", NEXT_TELEMETRY_DISABLED:"1",
   };
@@ -112,11 +113,16 @@ async function fixture() {
   const installed="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
   const executablePath=custom||(await access(installed).then(()=>installed,()=>undefined));
   browser=await chromium.launch({executablePath,headless:true});
-  return {origin,legacyToken:env.NEWS_ADMIN_TOKEN};
+  return {origin,legacyToken:env.NEWS_ADMIN_TOKEN,maintenanceSecret:env.GV_CRON_SECRET};
 }
 
 async function screenshot(page,name) {
-  if (evidence) {await mkdir(evidence,{recursive:true});await page.screenshot({path:join(evidence,name+".png"),fullPage:true,animations:"disabled",caret:"initial"});}
+  if (!evidence) return;
+  await page.waitForLoadState("networkidle");
+  await page.locator("h1:visible").first().waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await mkdir(evidence,{recursive:true});
+  await page.screenshot({path:join(evidence,name+".png"),fullPage:true,animations:"disabled",caret:"initial"});
 }
 async function signIn(page,origin,email) {
   mail.delete(email);
@@ -141,11 +147,18 @@ async function signIn(page,origin,email) {
   return link;
 }
 const click=async(page,name,result="saved")=>{
-  await Promise.all([
+  const [response]=await Promise.all([
     page.waitForResponse((response)=>response.request().method()==="POST"&&new URL(response.url()).pathname.startsWith("/en/admin")),
     page.getByRole("button",{name,exact:true}).click(),
   ]);
+  await response.finished();
+  const redirect=response.headers()["x-action-redirect"]??response.headers().location;
+  if (redirect?.includes("result=")) {
+    const destination=new URL(redirect.split(";")[0],page.url());
+    assert.equal(destination.searchParams.get("result"),result,`Action ${name} must report its own result.`);
+  }
   await page.waitForURL((url)=>url.searchParams.get("result")===result);
+  await page.waitForLoadState("networkidle");
 };
 async function openResult(page,pattern){
   await page.getByRole("link",{name:pattern}).first().click();
@@ -155,7 +168,7 @@ async function publicPost(page,origin,path,data){
 }
 
 try {
-  const {origin,legacyToken}=await fixture();
+  const {origin,legacyToken,maintenanceSecret}=await fixture();
   const clean=await browser.newPage();
   await clean.goto(origin+"/en/admin");
   await clean.waitForURL("**/signin");
@@ -163,6 +176,12 @@ try {
   await clean.getByRole("button",{name:"Send sign-in link"}).click();
   await clean.waitForURL("**/signin?sent=1");
   assert.equal(mail.has("unknown@example.invalid"),false);
+  for (const email of ["unknown@example.invalid",emails.tech]) {
+    const rawSignIn=await clean.request.post(origin+"/api/auth/signin/resend",{form:{email},maxRedirects:0});
+    assert.equal(rawSignIn.status(),303);
+    assert.equal(rawSignIn.headers().location,"/fr/admin/signin");
+    assert.equal(mail.has(email),false);
+  }
   const techContext=await browser.newContext({viewport:{width:1360,height:900}});
   const tech=await techContext.newPage();
   const signInLink=await signIn(tech,origin,emails.tech);
@@ -186,6 +205,7 @@ try {
   await tech.getByRole("link",{name:"Preview draft"}).click();
   await expect(tech.getByRole("heading",{name:"Synthetic route"})).toBeVisible();
   await tech.goto(routeAdmin);
+  await expect(tech.getByLabel("English title")).toHaveValue("Synthetic route");
   await screenshot(tech,"02-admin-itinerary");
   await click(tech,"Publish");
   const stale = await tech.context().newPage();
@@ -196,7 +216,7 @@ try {
   await click(stale,"Save draft","conflict");
   await clean.goto(origin+"/en/destinations?from=Fixtureville");
   await expect(clean.getByRole("link",{name:/Fixtureville.*Test Junction/}).first()).toBeVisible();
-  await expect(clean.getByText("Timetable unavailable",{exact:false}).first()).toBeAttached();
+  await expect(clean.getByText("Timetable not yet available",{exact:false}).first()).toBeVisible();
   await tech.goto(routeAdmin);
   await tech.locator('input[name="scheduled"]').fill(new Date(Date.now()+30*60_000).toISOString().slice(0,16));
   await click(tech,"Schedule");
@@ -220,7 +240,7 @@ try {
     const account=tech.locator("details").filter({hasText:email});
     await account.locator("summary").click();
     await account.getByLabel("Responsibility").selectOption("custodian");
-    await account.getByLabel("Agency",{exact:true}).selectOption(agency.id);
+    await account.locator('select[name="agency"]').selectOption(agency.id);
     await click(tech,"Grant permission");
   }
   const aStaff=await browser.newPage(), bStaff=await browser.newPage();
@@ -247,18 +267,19 @@ try {
   await aStaff.getByLabel("Private evidence",{exact:false}).setInputFiles({name:"fictional.png",mimeType:"image/png",buffer:photo});
   await click(aStaff,"Upload evidence");
   const imagePath=await aStaff.getByRole("link",{name:"Download private evidence"}).getAttribute("href");
-  assert.equal((await clean.request.get(origin+imagePath)).status(),404);
-  assert.equal((await bStaff.request.get(origin+imagePath)).status(),404);
-  assert.equal((await aStaff.request.get(origin+imagePath)).status(),200);
+  assert.equal((await clean.request.get(origin+imagePath)).status(),404,"Anonymous evidence access.");
+  assert.equal((await bStaff.request.get(origin+imagePath)).status(),404,"Evidence access before receipt.");
+  assert.equal((await aStaff.request.get(origin+imagePath)).status(),200,"Evidence access at the custody agency.");
   await bStaff.goto(itemUrl);
-  await expect(bStaff.getByRole("alert")).toHaveText("This record is unavailable.");
+  await expect(bStaff.getByText("This record is unavailable.",{exact:true})).toBeVisible();
   const claim=await publicPost(clean,origin,"/api/platform/claims",{category:"nationalId",identifier:"SYN-ID-00382",applicant:"Fictional claimant",contact:"claim@example.invalid",consent:true,requestId:randomUUID()});
   const claimData=await claim.json();
-  assert.equal(claim.status(),202);
+  assert.equal(claim.status(),202,"Exact-match public recovery request must be accepted.");
   assert.deepEqual(Object.keys(claimData).sort(),["received","reference"]);
   const unmatched=await publicPost(clean,origin,"/api/platform/claims",{category:"nationalId",identifier:"UNMATCHED-77701",applicant:"Fictional claimant",contact:"claim@example.invalid",consent:true,requestId:randomUUID()});
-  assert.equal(unmatched.status(),202);
-  assert.deepEqual(Object.keys(await unmatched.json()).sort(),Object.keys(claimData).sort());
+  assert.equal(unmatched.status(),202,"Unmatched public recovery request must be accepted in the same way.");
+  const unmatchedData=await unmatched.json();
+  assert.deepEqual(Object.keys(unmatchedData).sort(),Object.keys(claimData).sort());
   const screenshotPage=await browser.newPage({viewport:{width:393,height:852}});
   await screenshotPage.goto(origin+"/fr/lost-found");
   await expect(screenshotPage.getByRole("heading",{name:"Objets et documents retrouvés"})).toBeVisible();
@@ -266,10 +287,12 @@ try {
   await screenshot(screenshotPage,"03-passenger-recovery-mobile");
   await aStaff.getByLabel("Receiving agency").selectOption(b.id);
   await click(aStaff,"Propose transfer");
+  assert.equal((await pool.query("SELECT custody FROM gv.recovery WHERE id=$1",[itemId])).rows[0].custody,"transfer-pending");
   await bStaff.goto(origin+"/en/admin/recovery");
   await click(bStaff,"Confirm receipt");
-  assert.equal((await aStaff.request.get(origin+imagePath)).status(),404);
-  assert.equal((await bStaff.request.get(origin+imagePath)).status(),200);
+  assert.equal((await pool.query("SELECT agency_id FROM gv.recovery WHERE id=$1",[itemId])).rows[0].agency_id,b.id);
+  assert.equal((await aStaff.request.get(origin+imagePath)).status(),404,"Originating agency access after receipt.");
+  assert.equal((await bStaff.request.get(origin+imagePath)).status(),200,"Receiving agency access after receipt.");
   await bStaff.goto(origin+"/en/admin/recovery");
   await openResult(bStaff,new RegExp(claimData.reference));
   await bStaff.getByLabel("I verified proof of ownership in person.").check();
@@ -277,10 +300,11 @@ try {
   await bStaff.goto(itemUrl);
   await bStaff.getByLabel("I confirm the physical handover",{exact:false}).check();
   await click(bStaff,"Confirm handover");
+  assert.equal((await pool.query("SELECT custody FROM gv.recovery WHERE id=$1",[itemId])).rows[0].custody,"returned");
   await click(bStaff,"Close");
   await bStaff.getByLabel("I confirm the physical handover",{exact:false}).check();
   await click(bStaff,"Apply retention");
-  assert.equal((await bStaff.request.get(origin+imagePath)).status(),404);
+  assert.equal((await bStaff.request.get(origin+imagePath)).status(),404,"Evidence access after retention disposal.");
   assert.equal((await pool.query("SELECT private_payload FROM gv.recovery WHERE id=$1",[itemId])).rows[0].private_payload,null);
   verify("Private intake and evidence, neutral matched/unmatched responses, cross-agency refusal, transfer receipt, verified return and retention");
 
@@ -290,15 +314,15 @@ try {
   await tech.getByLabel("JPEG, PNG or WebP photos",{exact:false}).setInputFiles({name:"synthetic.png",mimeType:"image/png",buffer:photo});
   await click(tech,"Upload");
   const asset=(await pool.query("SELECT id,url FROM gv.media WHERE image_bytes IS NOT NULL")).rows[0];
-  assert.equal((await clean.request.get(origin+asset.url)).status(),404);
+  assert.equal((await clean.request.get(origin+asset.url)).status(),404,"Unpublished gallery asset access.");
   await tech.goto(origin+"/en/admin/gallery/new");
   await tech.getByLabel("French title").fill("Album fictif");
   await tech.getByLabel("English title").fill("Fixture album");
-  await tech.getByLabel("Available photos",{exact:true}).selectOption(asset.id);
+  await tech.getByLabel("Available photos").selectOption(asset.id);
   await tech.getByRole("button",{name:"Add photo",exact:true}).click();
   await click(tech,"Save draft");
   await click(tech,"Publish");
-  assert.equal((await clean.request.get(origin+asset.url)).status(),200);
+  assert.equal((await clean.request.get(origin+asset.url)).status(),200,"Published gallery asset access.");
   const assetPath=origin+"/en/admin/media";
   await tech.goto(assetPath);
   const card=tech.locator("article").filter({hasText:asset.id});
@@ -306,15 +330,44 @@ try {
   await tech.waitForURL("**/media?result=conflict");
   verify("Image content validation, optimization, private draft media, album publication and reference-aware retirement");
 
-  const enquiry=await publicPost(clean,origin,"/api/contact",{name:"Fictional sender",phone:"+237600000000",message:"Synthetic enquiry",requestId:randomUUID()});
+  const enquiryFixture={name:"Fictional sender",phone:"+237600000000",message:"Synthetic enquiry",requestId:randomUUID()};
+  const wrongOrigin=await clean.request.post(origin+"/api/contact",{headers:{origin:"https://elsewhere.example.invalid"},data:enquiryFixture});
+  assert.equal(wrongOrigin.status(),400);
+  const enquiry=await publicPost(clean,origin,"/api/contact",enquiryFixture);
   assert.equal(enquiry.status(),202);
   const enquiryResult=await enquiry.json();
   assert.equal(enquiryResult.sent,false);
+  const repeated=await publicPost(clean,origin,"/api/contact",enquiryFixture);
+  assert.equal((await repeated.json()).reference,enquiryResult.reference);
   await tech.goto(origin+"/en/admin/inbox");
   await openResult(tech,new RegExp(enquiryResult.reference));
   await expect(tech.getByText("Synthetic enquiry")).toBeVisible();
   await click(tech,"Resolved");
-  verify("Contact submission reaches authorized inbox without claiming email delivery");
+  await click(tech,"Place retention hold");
+  const enquiryUrl=tech.url().split("?")[0];
+  await tech.goto(origin+"/en/admin/recovery");
+  await openResult(tech,new RegExp(unmatchedData.reference));
+  await click(tech,"Reject");
+  await pool.query("UPDATE gv.claim SET closed_at=now()-interval '2 days' WHERE reference=$1",[unmatchedData.reference]);
+  const ageEnquiry=()=>pool.query("UPDATE gv.enquiry SET closed_at=now()-interval '2 days' WHERE reference=$1",[enquiryResult.reference]);
+  await ageEnquiry();
+  const maintenanceUrl=origin+"/api/platform/maintenance";
+  assert.equal((await clean.request.post(maintenanceUrl)).status(),404);
+  const maintain=async()=>{
+    const response=await clean.request.post(maintenanceUrl,{headers:{Authorization:`Bearer ${maintenanceSecret}`}});
+    assert.equal(response.status(),200);
+    return (await response.json()).redacted;
+  };
+  assert.equal(await maintain(),1);
+  assert.equal((await pool.query("SELECT private_payload FROM gv.claim WHERE reference=$1",[unmatchedData.reference])).rows[0].private_payload,null);
+  await tech.goto(enquiryUrl);
+  await expect(tech.getByText("Synthetic enquiry")).toBeVisible();
+  await click(tech,"Release retention hold");
+  assert.equal(await maintain(),1);
+  assert.equal(await maintain(),0);
+  await tech.reload();
+  await expect(tech.getByText("Synthetic enquiry")).toHaveCount(0);
+  verify("Scoped contact inbox, origin refusal, idempotent receipt, closed-record retention and legal hold");
 
   const article=await clean.request.post(origin+"/api/news",{headers:{"x-news-token":legacyToken},data:{title:"Synthetic legacy item",body:"Fixture legacy content"}});
   assert.equal(article.status(),201);
@@ -327,7 +380,9 @@ try {
   await signIn(news,origin,emails.news);
   await news.goto(origin+"/en/newsroom");
   await expect(news.getByText("Synthetic legacy item").first()).toBeVisible();
-  await news.getByRole("link",{name:"Edit",exact:true}).first().click();
+  const articleRow=news.getByText("Synthetic legacy item",{exact:true}).locator("../..");
+  await articleRow.getByRole("link",{name:"Edit",exact:true}).click();
+  await expect(news.getByRole("heading",{name:"Edit article",exact:true})).toBeVisible();
   const editUrl=news.url();
   const oldEditor=await browser.newContext({storageState:await news.context().storageState()});
   const oldPage=await oldEditor.newPage();
@@ -338,7 +393,7 @@ try {
   await oldPage.locator('[name="fr_title"]').fill("Stale synthetic newsroom edit");
   await oldPage.getByRole("button",{name:"Save",exact:true}).click();
   await oldPage.waitForURL("**?error=edit-conflict");
-  await expect(oldPage.getByRole("alert")).toContainText("This article changed.");
+  await expect(oldPage.getByText(/This article changed\./)).toBeVisible();
   await oldEditor.close();
   await news.goto(editUrl);
   await news.getByRole("button",{name:"Restore",exact:true}).last().click();

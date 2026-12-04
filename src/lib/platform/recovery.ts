@@ -16,7 +16,7 @@ export const categories = {
 } as const;
 type Category = keyof typeof categories;
 type Recovery = Scope & {id:string;reference:string;category:Category;custody:string;verified:boolean;found_on:string;responsible:string|null;pending_agency_id:string|null;revision:number;private_payload:Buffer|null;legal_hold:boolean};
-type Claim = Scope & {id:string;reference:string;item_id:string|null;category:Category;state:string;assigned_to:string|null;revision:number;private_payload:Buffer|null};
+type Claim = Scope & {id:string;reference:string;item_id:string|null;category:Category;state:string;assigned_to:string|null;revision:number;private_payload:Buffer|null;legal_hold:boolean};
 type Notes = Record<string,string>;
 const choose = (category: string) => {
   if (!Object.hasOwn(categories,category)) throw new PlatformError("invalid");
@@ -124,7 +124,7 @@ export async function changeRecovery(actor: Actor, operation: string, form: Form
       const days = Number(process.env.GV_RECOVERY_RETENTION_DAYS);
       if (!actor.fresh || !Number.isSafeInteger(days) || days<1 || days>3650 || field(form,"confirm",8)!=="on") throw new PlatformError("denied");
       if (item.legal_hold) throw new PlatformError("conflict");
-      if ((await db.query("SELECT 1 FROM gv.claim WHERE item_id=$1 AND state IN ('pending','review','verified')",[item.id])).rowCount) throw new PlatformError("conflict");
+      if ((await db.query("SELECT 1 FROM gv.claim WHERE item_id=$1 AND (legal_hold OR state IN ('pending','review','verified'))",[item.id])).rowCount) throw new PlatformError("conflict");
       const row = await db.query("UPDATE gv.recovery SET custody='disposed',private_payload=NULL,exact_lookup=NULL WHERE id=$1 AND found_on + $2::int <= current_date RETURNING id",[item.id,days]);
       if (!row.rowCount) throw new PlatformError("invalid");
       await db.query("DELETE FROM gv.private_evidence WHERE item_id=$1",[item.id]);
@@ -196,6 +196,12 @@ export async function changeClaim(actor: Actor, operation: string, form: FormDat
     const claim = (await db.query<Claim>("SELECT * FROM gv.claim WHERE id=$1 FOR UPDATE",[claimId])).rows[0];
     if (!claim || !recoveryAccess(actor,claim)) throw new PlatformError("missing");
     if (claim.revision!==revision(form)) throw new PlatformError("conflict");
+    if (operation==="hold" || operation==="release-hold") {
+      if (!actor.fresh || claim.item_id || !claim.private_payload || !hasCapability(actor,"discover",claim)) throw new PlatformError("denied");
+      await db.query("UPDATE gv.claim SET legal_hold=$2,revision=revision+1 WHERE id=$1",[claimId,operation==="hold"]);
+      await audit(db,actorId,"claim-"+operation,claimId,claim);
+      return;
+    }
     if (!["pending","review","verified"].includes(claim.state)) throw new PlatformError("invalid");
     if (operation==="assign") {
       if (claim.state==="verified") throw new PlatformError("invalid");
@@ -206,9 +212,10 @@ export async function changeClaim(actor: Actor, operation: string, form: FormDat
       await db.query("INSERT INTO gv.correspondence(kind,claim_id,actor,private_payload) VALUES ('claim',$1,$2,$3)",[claimId,actorId,seal(note,"claim-message:"+claimId)]);
     } else if (operation==="reject") {
       if (claim.state==="verified") throw new PlatformError("invalid");
-      await db.query("UPDATE gv.claim SET state='rejected' WHERE id=$1",[claimId]);
+      await db.query("UPDATE gv.claim SET state='rejected',closed_at=clock_timestamp() WHERE id=$1",[claimId]);
     } else if (operation==="verify") {
       if (claim.state==="verified" || field(form,"confirm",8)!=="on") throw new PlatformError("invalid");
+      if (claim.legal_hold) throw new PlatformError("conflict");
       const itemId = claim.item_id ?? id(field(form,"item",36,true));
       const item = (await db.query<Recovery>("SELECT * FROM gv.recovery WHERE id=$1 FOR UPDATE",[itemId])).rows[0];
       if (!item || item.category!==claim.category || !item.verified || item.custody!=="held" || !recoveryAccess(actor,item)) throw new PlatformError("denied");

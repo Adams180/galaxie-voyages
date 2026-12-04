@@ -13,3 +13,7 @@ CREATE TABLE IF NOT EXISTS gv.notification (
 CREATE INDEX IF NOT EXISTS gv_notification_due ON gv.notification (due_at) WHERE result='pending';
 
 ALTER TABLE gv.recovery ADD COLUMN IF NOT EXISTS legal_hold boolean NOT NULL DEFAULT false;
+ALTER TABLE gv.claim ADD COLUMN IF NOT EXISTS legal_hold boolean NOT NULL DEFAULT false;
+ALTER TABLE gv.claim ADD COLUMN IF NOT EXISTS closed_at timestamptz;
+ALTER TABLE gv.enquiry ADD COLUMN IF NOT EXISTS legal_hold boolean NOT NULL DEFAULT false;
+ALTER TABLE gv.enquiry ADD COLUMN IF NOT EXISTS closed_at timestamptz;

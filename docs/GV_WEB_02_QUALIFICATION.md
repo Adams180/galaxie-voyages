@@ -29,6 +29,18 @@ Run `pnpm install --frozen-lockfile`, `pnpm test`, `pnpm lint` and `pnpm build`.
 
 Production mail and private scanner qualification require approved provider configuration and independent acceptance. Use a protected preview with its own PostgreSQL database, Redis keys, mail routing and media credentials. Limit Vercel preview variables to the intended branch. Check Vercel SSO and keep the production hostname assigned to the current release until acceptance. There is no application-owned Vercel cron schedule. If a qualified scheduler is available, it may POST the authenticated maintenance endpoint without exposing data.
 
+## Security checks
+
+| Boundary | Application control and review |
+| --- | --- |
+| Admission and replay | The form returns the same result for existing and unrecognized email addresses. Auth.js consumes each short-lived verification token atomically, checks session issuance against account revocation, and limits requests per eligible mailbox. The direct HTTP sign-in endpoint redirects to the controlled form. |
+| Administrative rights | Server routes and actions resolve actual assignments. Database writes recheck active sessions and scopes inside the transaction. Technical bootstrap is out of band. Corporate administrators manage ordinary accounts. Recent sign-in is required for account administration and retention holds. |
+| Request and presentation | Browser-facing origins are validated on public JSON mutations. Managed redirects and fields use typed allowlists. Structured fields are rendered as text, while newsroom HTML uses server sanitization. Dynamic administrative pages and file responses use private access, and private records are absent from the sitemap. |
+| Case privacy and files | Exact lookup uses keyed digests. Public matched and unmatched submissions return the same fields. File signatures and content are checked before optimization. Private evidence uses an authenticated scanner, encrypted storage, scope checks and retrieval auditing. |
+| Integrity and observability | Publisher and custody transitions use revision checks, transactions and immutable audit records. Public form receipts support retries without duplicate records. Review test logs and screenshots using synthetic records. Restore secrets through the infrastructure owner. |
+
+Source and browser evidence use disposable services. A protected Vercel deployment can be verified without configured providers. Live email delivery, private scanner behavior, authenticated hosted workflows, production migration and identity processing each require independent acceptance.
+
 ## Identity and hosting
 
 Email links prove possession of the approved mailbox. They provide one authentication factor. Sensitive changes require recent sign-in. Future passkey or corporate identity-provider support should map the verified identity to an existing named account and preserve the PostgreSQL scope checks. Any Entra ID integration would need management approval and configured tenant binding. The current workflow accepts approved existing email identities.
