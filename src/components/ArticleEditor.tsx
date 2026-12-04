@@ -81,9 +81,13 @@ export default function ArticleEditor({
   );
 
   return (
+    <div className="space-y-6">
     <form action={saveArticleAction} className="space-y-6">
       <input type="hidden" name="lang" value={lang} />
-      {article && <input type="hidden" name="id" value={article.id} />}
+      {article && <>
+        <input type="hidden" name="id" value={article.id} />
+        <input type="hidden" name="expectedUpdatedAt" value={article.updatedAt} />
+      </>}
       <input type="hidden" name="imageUrl" value={imageUrl} />
 
       {/* Language tabs — both stay mounted so both are saved */}
@@ -187,6 +191,7 @@ export default function ArticleEditor({
       </div>
 
       <SubmitButton labels={labels} />
+    </form>
 
       {/* Revision history */}
       {article && article.revisions.length > 1 && (
@@ -218,7 +223,7 @@ export default function ArticleEditor({
           </ul>
         </div>
       )}
-    </form>
+    </div>
   );
 }
 

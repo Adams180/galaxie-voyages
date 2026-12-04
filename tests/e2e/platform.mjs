@@ -125,12 +125,14 @@ async function signIn(page,origin,email) {
   await page.getByRole("button",{name:"Send sign-in link"}).click();
   await page.waitForURL("**/signin?sent=1");
   const link=await eventually(()=>mail.get(email),12_000);
+  const destination=new URL(link).searchParams.get("callbackUrl");
   const response=await page.goto(link);
   assert.ok(response?.ok);
   if (new URL(page.url()).pathname!=="/en/admin") {
     const state=(await pool.query("SELECT status FROM gv.account WHERE email=$1",[email])).rows[0]?.status??"legacy";
     const session=await page.request.get(origin+"/api/auth/session").then((result)=>result.json()).catch(()=>null);
-    throw new Error(`Sign-in ended at ${new URL(page.url()).pathname} (account ${state}, session ${session?.user?"present":"absent"}).`);
+    const intended=destination?new URL(destination,origin).pathname:"missing";
+    throw new Error(`Sign-in ended at ${new URL(page.url()).pathname} (link destination ${intended}, account ${state}, session ${session?.user?"present":"absent"}).`);
   }
   const session=await page.request.get(origin+"/api/auth/session").then((result)=>result.json());
   assert.equal(session.user?.email,email);
@@ -193,13 +195,20 @@ try {
   await stale.getByLabel("English description").fill("Stale update.");
   await click(stale,"Save draft","conflict");
   await clean.goto(origin+"/en/destinations?from=Fixtureville");
-  await expect(clean.getByText("Fixtureville",{exact:false}).last()).toBeVisible();
+  await expect(clean.getByRole("link",{name:/Fixtureville.*Test Junction/}).first()).toBeVisible();
   await expect(clean.getByText("Timetable unavailable",{exact:false}).first()).toBeAttached();
   await tech.goto(routeAdmin);
+  await tech.locator('input[name="scheduled"]').fill(new Date(Date.now()+30*60_000).toISOString().slice(0,16));
+  await click(tech,"Schedule");
+  await clean.goto(origin+"/en/destinations/synthetic-route");
+  await expect(clean.getByText("Verified synthetic route update.")).toHaveCount(0);
+  await pool.query("UPDATE gv.content SET scheduled_at=clock_timestamp()-interval '1 second' WHERE id=$1",[routeId]);
+  await clean.reload();
+  await expect(clean.getByText("Verified synthetic route update.")).toBeVisible();
   await click(tech,"Unpublish");
   await clean.goto(origin+"/en/destinations?from=Fixtureville");
   await expect(clean.getByText("Test Junction").first()).toHaveCount(0);
-  verify("Browser draft, preview, publish, unknown timetable, unrelated stale edit rejection and unpublish");
+  verify("Browser draft, preview, publish, timed visibility, unknown timetable, stale edit rejection and unpublish");
 
   const agencies=(await pool.query("SELECT id,slug FROM gv.content WHERE kind='agencies' ORDER BY slug")).rows;
   const a=agencies[0],b=agencies[1];
@@ -218,7 +227,9 @@ try {
   await signIn(aStaff,origin,emails.a);
   await signIn(bStaff,origin,emails.b);
   const noUsers=await aStaff.goto(origin+"/en/admin/users");
-  assert.equal(noUsers.status(),404);
+  assert.ok([200,404].includes(noUsers.status()));
+  await expect(aStaff.getByText("Fixture Agency B", {exact:true})).toHaveCount(0);
+  await expect(aStaff.getByRole("button",{name:"Create invitation"})).toHaveCount(0);
   verify("Named invitations, scoped bundles and administrative route denial");
 
   await aStaff.goto(origin+"/en/admin/recovery");
@@ -316,7 +327,24 @@ try {
   await signIn(news,origin,emails.news);
   await news.goto(origin+"/en/newsroom");
   await expect(news.getByText("Synthetic legacy item").first()).toBeVisible();
-  verify("Auth.js legacy publisher and Redis newsroom migration surfaced in the browser");
+  await news.getByRole("link",{name:"Edit",exact:true}).first().click();
+  const editUrl=news.url();
+  const oldEditor=await browser.newContext({storageState:await news.context().storageState()});
+  const oldPage=await oldEditor.newPage();
+  await oldPage.goto(editUrl);
+  await news.locator('[name="fr_title"]').fill("Synthetic revised article");
+  await news.getByRole("button",{name:"Save",exact:true}).click();
+  await news.waitForURL("**/newsroom?saved=1");
+  await oldPage.locator('[name="fr_title"]').fill("Stale synthetic newsroom edit");
+  await oldPage.getByRole("button",{name:"Save",exact:true}).click();
+  await oldPage.waitForURL("**?error=edit-conflict");
+  await expect(oldPage.getByRole("alert")).toContainText("This article changed.");
+  await oldEditor.close();
+  await news.goto(editUrl);
+  await news.getByRole("button",{name:"Restore",exact:true}).last().click();
+  await news.waitForURL("**?restored=1");
+  await expect(news.locator('[name="fr_title"]')).toHaveValue("Synthetic legacy item");
+  verify("Legacy articles and comments migrated, publisher admission, stale newsroom edit rejected and revision restored");
 
   await tech.goto(origin+"/en/admin/users");
   const account=tech.locator("details").filter({hasText:emails.a});

@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 
 export default async function EditArticlePage({
   params,
+  searchParams,
 }: PageProps<"/[lang]/newsroom/[id]">) {
   const { lang, id } = await params;
   if (!isLocale(lang)) notFound();
@@ -19,6 +20,7 @@ export default async function EditArticlePage({
   const nr = dict.newsroom;
   const article = await getArticle(id);
   if (!article) notFound();
+  const conflict = (await searchParams).error === "edit-conflict";
 
   return (
     <section className="mx-auto max-w-3xl px-4 py-24 sm:px-6">
@@ -31,6 +33,10 @@ export default async function EditArticlePage({
       <h1 className="mt-4 text-2xl font-black tracking-tight text-fg">
         {nr.editorEdit}
       </h1>
+      {conflict && <p role="alert" className="mt-3 rounded-lg border border-line p-3">
+        {lang === "fr" ? "Cet article a été modifié. Vérifiez la version actuelle avant de reprendre vos changements." :
+          "This article changed. Review the current version before reapplying your edits."}
+      </p>}
       <div className="mt-6">
         <ArticleEditor
           lang={lang}

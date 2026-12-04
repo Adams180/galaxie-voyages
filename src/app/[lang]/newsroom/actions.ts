@@ -85,6 +85,10 @@ export async function saveArticleAction(formData: FormData) {
   // Validate article identity: an update must reference an existing article.
   const existing = id ? await getArticle(id) : null;
   if (id && !existing) redirect(`/${lang}/newsroom?error=not-found`);
+  const expectedUpdatedAt = Number(formData.get("expectedUpdatedAt"));
+  if (existing && expectedUpdatedAt !== existing.updatedAt) {
+    redirect(`/${lang}/newsroom/${existing.id}?error=edit-conflict`);
+  }
 
   const primaryLocale = (String(formData.get("primaryLocale") ?? "fr") === "en"
     ? "en"
@@ -138,6 +142,7 @@ export async function saveArticleAction(formData: FormData) {
   const saved = await saveArticle(
     {
       id,
+      expectedUpdatedAt: existing?.updatedAt,
       slug: String(formData.get("slug") ?? "").trim().slice(0, 100) || undefined,
       status,
       primaryLocale,
@@ -196,7 +201,7 @@ export async function setStatusAction(formData: FormData) {
   });
   if (!ok) redirect(`/${lang}/newsroom?error=audit-unavailable`);
 
-  await setStatus(id, status, actor);
+  if (!await setStatus(id, status, actor)) redirect(`/${lang}/newsroom?error=storage-unavailable`);
   revalidatePath(`/${lang}/news`);
   revalidatePath(`/${lang}/newsroom`);
   redirect(`/${lang}/newsroom`);

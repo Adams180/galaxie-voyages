@@ -106,7 +106,8 @@ export default async function DestinationsPage({
               return (
               <div key={r.code} className="p-4">
                 <div className="flex items-center gap-2 font-semibold text-fg">
-                  {r.a} <span className="text-accent">{twoWay ? "⇄" : "→"}</span> {r.b}
+                  {r.slug ? <Link className="underline decoration-accent/60 underline-offset-4" href={`/${lang}/destinations/${r.slug}`}>{r.a} <span className="text-accent">{twoWay ? "⇄" : "→"}</span> {r.b}</Link>
+                    : <>{r.a} <span className="text-accent">{twoWay ? "⇄" : "→"}</span> {r.b}</>}
                   {r.popular && (
                     <span className="rounded-full bg-gold-400/15 px-2 py-0.5 text-[0.6rem] font-semibold uppercase text-highlight">
                       {c.popular}

@@ -78,6 +78,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
+    redirect({url,baseUrl}) {
+      try {
+        const origin=new URL(process.env.AUTH_URL||baseUrl).origin;
+        const target=new URL(url,origin);
+        if (target.origin===origin && /^\/(fr|en)\/(admin|newsroom)(\/signin)?$/.test(target.pathname)) return target.href;
+        return new URL("/fr/admin",origin).href;
+      } catch {
+        return new URL("/fr/admin",baseUrl).href;
+      }
+    },
     async signIn({ user, email }) {
       try {
         return authConfigured && !!user.email && await acceptSignIn(user.email.toLowerCase(), email?.verificationRequest === true);
