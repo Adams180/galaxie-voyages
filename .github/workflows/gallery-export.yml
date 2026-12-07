@@ -1,0 +1,38 @@
+name: Gallery originals export
+on:
+  push:
+    branches: ['export/gallery-20261207']
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6c469627c5b75433364262eb719c453ee5364824
+          persist-credentials: false
+      - name: Collect and verify all deployed gallery images
+        run: |
+          python - <<'PY'
+          import pathlib, zipfile, hashlib, json
+          paths = [f'gallery/g{i:02}.jpg' for i in range(1,58)] + ['vehicles/'+name+'.jpg' for name in ['fleet-lineup-day','fleet-lineup-night','vip-station','coaster-vip-side','vip-interior','waiting-hall']]
+          manifest=[]
+          with zipfile.ZipFile('Galaxie-Voyages-Gallery.zip','w',zipfile.ZIP_DEFLATED) as z:
+              for name in paths:
+                  data=(pathlib.Path('public')/name).read_bytes()
+                  assert data.startswith(b'\xff\xd8'), name
+                  z.writestr(name,data)
+                  manifest.append({'path':name,'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()})
+              z.writestr('manifest.json',json.dumps({'source_commit':'6c469627c5b75433364262eb719c453ee5364824','image_count':len(paths),'images':manifest},indent=2))
+          with zipfile.ZipFile('Galaxie-Voyages-Gallery.zip') as z:
+              assert z.testzip() is None
+              assert len([n for n in z.namelist() if n.endswith('.jpg')])==63
+          print('Verified 63 JPEG originals:',sum(i['bytes'] for i in manifest),'bytes')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Galaxie-Voyages-Gallery
+          path: Galaxie-Voyages-Gallery.zip
+          retention-days: 7
+          compression-level: 0
