@@ -126,7 +126,7 @@ const agencies: Agency[] = [
 ];
 
 export const contact = {
-  email: "ghfsarl@yahoo.com",
+  email: "support@ghfsarl.com",
   phone: "+237 698 93 24 24",
   whatsapp: "+237 698 93 24 24",
   addressLine: "Quartier Mvan",
