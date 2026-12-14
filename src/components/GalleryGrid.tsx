@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 
-export default function GalleryGrid({ images }: { images: string[] }) {
+export default function GalleryGrid({ images, thumbnails, alt = "Galaxie Voyages", lang = "fr" }: { images: string[]; thumbnails?:string[]; alt?:string; lang?:"fr"|"en" }) {
   const [open, setOpen] = useState<number | null>(null);
 
   const close = useCallback(() => setOpen(null), []);
@@ -43,8 +43,9 @@ export default function GalleryGrid({ images }: { images: string[] }) {
             className="group relative aspect-square overflow-hidden rounded-xl border border-line bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
           >
             <Image
-              src={src}
-              alt={`Galaxie Voyages — ${i + 1}`}
+              src={thumbnails?.[i]??src}
+              alt={`${alt} · ${i+1}`}
+              unoptimized={src.startsWith("/api/")}
               fill
               loading="lazy"
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
@@ -64,7 +65,7 @@ export default function GalleryGrid({ images }: { images: string[] }) {
         >
           <button
             type="button"
-            aria-label="Close"
+            aria-label={lang==="fr"?"Fermer":"Close"}
             onClick={close}
             className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
           >
@@ -75,7 +76,7 @@ export default function GalleryGrid({ images }: { images: string[] }) {
 
           <button
             type="button"
-            aria-label="Previous"
+            aria-label={lang==="fr"?"Précédent":"Previous"}
             onClick={(e) => { e.stopPropagation(); step(-1); }}
             className="absolute left-3 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 sm:left-6"
           >
@@ -90,7 +91,8 @@ export default function GalleryGrid({ images }: { images: string[] }) {
           >
             <Image
               src={images[open]}
-              alt={`Galaxie Voyages — ${open + 1}`}
+              alt={`${alt} · ${open+1}`}
+              unoptimized={images[open].startsWith("/api/")}
               fill
               sizes="100vw"
               className="object-contain"
@@ -103,7 +105,7 @@ export default function GalleryGrid({ images }: { images: string[] }) {
 
           <button
             type="button"
-            aria-label="Next"
+            aria-label={lang==="fr"?"Suivant":"Next"}
             onClick={(e) => { e.stopPropagation(); step(1); }}
             className="absolute right-3 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 sm:right-6"
           >

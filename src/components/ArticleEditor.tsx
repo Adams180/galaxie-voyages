@@ -30,11 +30,13 @@ export default function ArticleEditor({
   labels,
   article,
   uploadEnabled,
+  error,
 }: {
   lang: string;
   labels: Labels;
   article: Article | null;
   uploadEnabled: boolean;
+  error?: string;
 }) {
   const [tab, setTab] = useState<"fr" | "en">("fr");
   const [status, setStatus] = useState(article?.status ?? "draft");
@@ -44,6 +46,13 @@ export default function ArticleEditor({
 
   const fr = article?.translations.fr;
   const en = article?.translations.en;
+  const validation = {
+    "edit-conflict": ["Cet article a été modifié. Vérifiez la version actuelle avant de reprendre vos changements.", "This article changed. Review the current version before reapplying your edits."],
+    "bad-schedule": ["Choisissez une date de publication future.", "Choose a future publication date."],
+    "title-required": ["Renseignez le titre dans la langue principale.", "Enter the title in the primary language."],
+    "bad-status": ["Choisissez un état de publication valide.", "Choose a valid publication status."],
+  } as const;
+  const message = error && Object.hasOwn(validation,error) ? validation[error as keyof typeof validation][lang === "fr" ? 0 : 1] : null;
 
   const schedDefault = article?.scheduledFor
     ? new Date(article.scheduledFor).toISOString().slice(0, 16)
@@ -81,9 +90,14 @@ export default function ArticleEditor({
   );
 
   return (
+    <div className="space-y-6">
+    {message && <p role="alert" className="rounded-lg border border-line p-3">{message}</p>}
     <form action={saveArticleAction} className="space-y-6">
       <input type="hidden" name="lang" value={lang} />
-      {article && <input type="hidden" name="id" value={article.id} />}
+      {article && <>
+        <input type="hidden" name="id" value={article.id} />
+        <input type="hidden" name="expectedUpdatedAt" value={article.updatedAt} />
+      </>}
       <input type="hidden" name="imageUrl" value={imageUrl} />
 
       {/* Language tabs — both stay mounted so both are saved */}
@@ -187,6 +201,7 @@ export default function ArticleEditor({
       </div>
 
       <SubmitButton labels={labels} />
+    </form>
 
       {/* Revision history */}
       {article && article.revisions.length > 1 && (
@@ -218,7 +233,7 @@ export default function ArticleEditor({
           </ul>
         </div>
       )}
-    </form>
+    </div>
   );
 }
 

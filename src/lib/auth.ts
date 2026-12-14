@@ -1,95 +1,125 @@
 import "server-only";
+import { createHmac } from "node:crypto";
 import NextAuth from "next-auth";
 import Resend from "next-auth/providers/resend";
+import type { Session } from "next-auth";
+import type { VerificationToken } from "next-auth/adapters";
 import { UpstashRedisAdapter } from "@auth/upstash-redis-adapter";
 import { Redis } from "@upstash/redis";
-import { authorizeEmail } from "./newsroom-model";
+import { acceptSignIn, canAuthenticate, publisherAllowlist, resolveActor } from "./platform/accounts";
+import { authSender, fixtureMailbox, redisConfig } from "./platform/config";
+import { globalScope, hasCapability } from "./platform/permissions";
 
-// Newsroom authentication (Auth.js v5 / NextAuth).
-//
-// Passwordless magic-link login delivered through the existing Resend account,
-// with database (revocable) sessions and verification tokens stored in the
-// existing Upstash Redis. No new external service is introduced.
-//
-// Access is invitation-only and capped at two publishers: only e-mail
-// addresses listed in NEWS_PUBLISHER_EMAILS may sign in. Revocation is
-// OWNER-CONTROLLED: an account is disabled by listing its address in
-// NEWS_REVOKED_EMAILS (a server/owner-managed variable). Publishers cannot
-// revoke or reinstate each other — that authority sits outside the app.
-//
-// Both the allowlist and the revocation list are evaluated with no Redis
-// dependency, so authorization FAILS CLOSED: any infrastructure error in the
-// session layer makes auth() return no session, and the pure checks below then
-// deny access rather than fall back to an allow.
-//
-// Required env to activate: AUTH_SECRET, RESEND_API_KEY, KV_REST_API_URL,
-// KV_REST_API_TOKEN (or the UPSTASH_REDIS_REST_* equivalents), and
-// NEWS_PUBLISHER_EMAILS. While any are absent the newsroom reports that
-// sign-in is not configured instead of pretending to work.
+export { publisherAllowlist, revokedEmails } from "./platform/accounts";
 
-const url =
-  process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL ?? "";
-const token =
-  process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN ?? "";
-const redis = url && token ? new Redis({ url, token }) : null;
+const settings = redisConfig();
+const redis = settings ? new Redis(settings) : null;
+const maxAge = 8 * 60 * 60;
+const linkAge = 15 * 60;
+const from = authSender();
+const apiKey = process.env.RESEND_API_KEY;
+const baseAdapter = redis ? UpstashRedisAdapter(redis) : undefined;
+export const authConfigured = !!(redis && (process.env.AUTH_SECRET?.length ?? 0) >= 32 &&
+  from && (apiKey || fixtureMailbox()) && (publisherAllowlist.length || process.env.GV_DATABASE_URL) &&
+  (!process.env.VERCEL || process.env.AUTH_URL?.startsWith("https://")));
 
-const parseList = (v: string | undefined) =>
-  (v ?? "")
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
+type SessionClock = Session & { gvIssuedAt?: number };
 
-/** The approved publisher allowlist (max 2), lower-cased. Empty until set. */
-export const publisherAllowlist = parseList(
-  process.env.NEWS_PUBLISHER_EMAILS,
-).slice(0, 2);
-
-/** Owner-controlled revocation list (disabled accounts), lower-cased. */
-export const revokedEmails = parseList(process.env.NEWS_REVOKED_EMAILS);
-
-/** Pure, infrastructure-free authorization decision. Fails closed. */
-export function isAuthorizedPublisher(email: string | null | undefined): boolean {
-  return authorizeEmail(email, publisherAllowlist, revokedEmails);
+function verificationKey(identifier: string, token: string) {
+  const digest=createHmac("sha256",process.env.AUTH_SECRET!).update(identifier).update("\0").update(token).digest("hex");
+  return `gv:auth:verification:${digest}`;
 }
 
-/** True only when every piece needed for real sign-in is present. */
-export const authConfigured =
-  redis !== null &&
-  !!process.env.AUTH_SECRET &&
-  !!process.env.RESEND_API_KEY &&
-  publisherAllowlist.length > 0;
-
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  adapter: redis ? UpstashRedisAdapter(redis) : undefined,
-  session: { strategy: "database" },
+  adapter: baseAdapter && redis ? {
+    ...baseAdapter,
+    async createVerificationToken(token) {
+      await redis.set(verificationKey(token.identifier,token.token),token,{ex:linkAge});
+      return token;
+    },
+    async useVerificationToken({identifier,token}) {
+      const saved = await redis.getdel<Omit<VerificationToken,"expires"> & {expires:string}>(verificationKey(identifier,token));
+      if (!saved) return null;
+      const expires=new Date(saved.expires);
+      if (!await canAuthenticate(identifier,new Date(expires.getTime()-linkAge*1000))) return null;
+      return {...saved,expires};
+    },
+  } : undefined,
+  session: { strategy: "database", maxAge, updateAge: maxAge + 1 },
   trustHost: true,
   providers: [
     Resend({
-      apiKey: process.env.RESEND_API_KEY ?? "placeholder",
-      from:
-        process.env.CONTACT_FROM ??
-        "Galaxie Voyages <onboarding@resend.dev>",
+      apiKey: apiKey || "unconfigured",
+      from: from ?? "unconfigured@example.invalid",
+      maxAge: linkAge,
+      async sendVerificationRequest({ identifier, url }) {
+        if (!authConfigured || !redis || !await canAuthenticate(identifier)) throw new Error("Email sign-in unavailable");
+        if (process.env.VERCEL && new URL(url).origin !== new URL(process.env.AUTH_URL!).origin) throw new Error("Email sign-in origin mismatch");
+        const bucket = createHmac("sha256", process.env.AUTH_SECRET!).update(identifier).digest("hex");
+        const count = await redis.eval<[], number>(
+          "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],900) end; return n",
+          [`gv:auth:rate:${bucket}`], [],
+        );
+        if (count > 4) throw new Error("Email sign-in rate limit");
+        const fixture = fixtureMailbox();
+        const matchingFrom = from!;
+        const result = await fetch(fixture ?? "https://api.resend.com/emails", {
+          method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(5000),
+          headers: { "Content-Type": "application/json", ...(!fixture ? { Authorization: `Bearer ${apiKey}` } : {}) },
+          body: JSON.stringify({
+            from: matchingFrom, to: [identifier], subject: "Galaxie Voyages · Connexion / Sign in",
+            text: `Lien à usage unique, valable 15 minutes. / One-time link, valid for 15 minutes.\n\n${url}`,
+          }),
+        });
+        if (!result.ok) throw new Error("Email sign-in unavailable");
+      },
     }),
   ],
   callbacks: {
-    // Server-side gate at magic-link authentication: only invited, approved,
-    // non-revoked publishers may complete sign-in. Fails closed.
-    signIn({ user }) {
-      return isAuthorizedPublisher(user.email);
+    redirect({url,baseUrl}) {
+      try {
+        const origin=new URL(process.env.AUTH_URL||baseUrl).origin;
+        const target=new URL(url,origin);
+        if (target.origin===origin && /^\/(fr|en)\/(admin|newsroom)(\/signin)?$/.test(target.pathname)) return target.href;
+        return new URL("/fr/admin",origin).href;
+      } catch {
+        return new URL("/fr/admin",baseUrl).href;
+      }
+    },
+    async signIn({ user, email }) {
+      try {
+        return authConfigured && !!user.email && await acceptSignIn(user.email.toLowerCase(), email?.verificationRequest === true);
+      } catch { return false; }
+    },
+    async session({ session, user }) {
+      const expires = new Date(session.expires).toISOString();
+      const time = Date.parse(expires) - maxAge * 1000;
+      const issued = time <= Date.now() + 1000 ? time : null;
+      const actor = user.email ? await resolveActor(user.email.toLowerCase(),issued).catch(() => null) : null;
+      const publicSession: SessionClock = actor
+        ? { expires, user: { name: actor.name, email: actor.email }, gvIssuedAt: issued ?? undefined }
+        : { expires };
+      return publicSession;
     },
   },
 });
 
-/** Resolve the signed-in publisher, or null. Use in server code before any
- *  privileged action — never trust the client. Fails closed on any error. */
-export async function currentPublisher() {
+export async function currentActor() {
   try {
-    const session = await auth();
+    const session: SessionClock | null = await auth();
     const email = session?.user?.email?.toLowerCase();
-    if (!isAuthorizedPublisher(email)) return null;
-    return { email: email as string, name: session?.user?.name ?? undefined };
-  } catch {
-    // Any session/infrastructure error → deny (fail closed).
-    return null;
-  }
+    return email ? await resolveActor(email, session?.gvIssuedAt ?? null) : null;
+  } catch { return null; }
+}
+
+export async function currentPublisher() {
+  const actor = await currentActor();
+  return actor && hasCapability(actor, "news", globalScope) ? actor : null;
+}
+
+export async function currentModerator() {
+  const actor = await currentActor();
+  return actor && hasCapability(actor, "moderate", globalScope) ? actor : null;
 }

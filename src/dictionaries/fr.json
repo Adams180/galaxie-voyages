@@ -189,7 +189,7 @@
     "formMessage": "Message",
     "formSubmit": "Envoyer le message",
     "formSending": "Envoi en cours…",
-    "formSuccess": "Merci ! Votre message a bien été envoyé. Nous vous répondrons rapidement.",
+    "formSuccess": "Merci ! Votre message a été pris en charge.",
     "formDisabled": "Le formulaire n'est pas encore activé. Appelez-nous ou écrivez-nous sur WhatsApp au +237 698 93 24 24.",
     "formError": "Une erreur est survenue. Veuillez réessayer ou nous contacter par téléphone."
   },
@@ -231,7 +231,7 @@
       "message": "Message ou précisions",
       "submit": "Envoyer la demande",
       "sending": "Envoi en cours…",
-      "success": "Merci ! Votre demande a bien été envoyée. Notre équipe vous recontactera rapidement.",
+      "success": "Merci ! Votre demande a été prise en charge.",
       "disabled": "Le formulaire n'est pas encore activé. Appelez-nous ou écrivez-nous sur WhatsApp au +237 698 93 24 24.",
       "error": "Une erreur est survenue. Veuillez réessayer ou nous contacter par téléphone."
     }

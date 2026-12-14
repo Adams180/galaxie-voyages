@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 type Labels = {
   formNote: string;
@@ -19,6 +19,8 @@ type Status = "idle" | "sending" | "success" | "disabled" | "error";
 
 export default function ContactForm({ labels }: { labels: Labels }) {
   const [status, setStatus] = useState<Status>("idle");
+  const [reference, setReference] = useState("");
+  const attempt = useRef({ body: "", id: "" });
 
   const field =
     "w-full rounded-lg border border-line bg-page px-3 py-2.5 text-sm text-fg placeholder:text-faint transition focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40";
@@ -33,19 +35,23 @@ export default function ContactForm({ labels }: { labels: Labels }) {
       phone: String(fd.get("phone") ?? ""),
       email: String(fd.get("email") ?? ""),
       message: String(fd.get("message") ?? ""),
+      website: String(fd.get("website") ?? ""),
     };
     setStatus("sending");
+    const body = JSON.stringify(payload);
+    if (attempt.current.body !== body) attempt.current = {body, id: crypto.randomUUID()};
     try {
       const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({...payload, requestId: attempt.current.id}),
       });
+      const data = await res.json().catch(() => null);
       if (res.ok) {
+        setReference(data?.reference ?? "");
         setStatus("success");
         return;
       }
-      const data = await res.json().catch(() => null);
       setStatus(data?.enabled === false ? "disabled" : "error");
     } catch {
       setStatus("error");
@@ -55,13 +61,14 @@ export default function ContactForm({ labels }: { labels: Labels }) {
   if (status === "success") {
     return (
       <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-6 text-sm text-emerald-600 dark:text-emerald-300">
-        ✓ {labels.formSuccess}
+        ✓ {labels.formSuccess} {reference && <strong>{reference}</strong>}
       </div>
     );
   }
 
   return (
     <form onSubmit={submit} className="space-y-4">
+      <input name="website" type="text" tabIndex={-1} autoComplete="off" hidden />
       <p className="text-sm text-muted">{labels.formNote}</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block">

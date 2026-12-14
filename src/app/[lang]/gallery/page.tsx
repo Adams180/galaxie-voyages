@@ -2,6 +2,9 @@ import { notFound } from "next/navigation";
 import { getDictionary, isLocale } from "@/lib/i18n";
 import { galleryPageImages } from "@/lib/data";
 import GalleryGrid from "@/components/GalleryGrid";
+import { catalogEnabled,publicRecords } from "@/lib/platform/catalog";
+import { publishedMedia } from "@/lib/platform/media";
+import { list,text } from "@/lib/platform/public-site";
 
 export default async function GalleryPage({
   params,
@@ -10,6 +13,8 @@ export default async function GalleryPage({
   if (!isLocale(lang)) notFound();
   const dict = await getDictionary(lang);
   const g = dict.gallery;
+  const albums = await publicRecords("gallery");
+  const images = await publishedMedia([...new Set(albums.flatMap(({data})=>[...list(data.images),...(typeof data.cover==="string"?[data.cover]:[])]))]).catch(()=>[]);
 
   return (
     <>
@@ -40,7 +45,15 @@ export default async function GalleryPage({
       </section>
 
       <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-        <GalleryGrid images={galleryPageImages} />
+        {catalogEnabled() ? albums.map((album)=>{
+          const options=[...new Set([String(album.data.cover??""),...list(album.data.images)])];
+          const ordered=options.flatMap((id)=>images.find((asset)=>asset.id===id)??[]);
+          return <section key={album.id} className="mb-10">
+            <h2 className="mb-2 text-2xl font-bold">{text(album.data,"Title",lang)}</h2>
+            <p className="mb-4 text-muted">{text(album.data,"Body",lang)}</p>
+            <GalleryGrid images={ordered.map((asset)=>asset.url)} thumbnails={ordered.map((asset)=>asset.thumb_url)} alt={String(album.data[lang+"Alt"]??text(album.data,"Title",lang))} lang={lang}/>
+          </section>;
+        }):<GalleryGrid images={galleryPageImages} lang={lang} />}
       </section>
     </>
   );

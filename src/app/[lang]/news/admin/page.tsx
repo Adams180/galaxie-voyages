@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getDictionary, isLocale } from "@/lib/i18n";
 import NewsAdmin from "@/components/NewsAdmin";
 
@@ -12,6 +12,7 @@ export default async function NewsAdminPage({
 }: PageProps<"/[lang]/news/admin">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
+  if (process.env.NEWS_LEGACY_CUTOVER === "true") redirect(`/${lang}/newsroom`);
   const dict = await getDictionary(lang);
   const a = dict.newsAdmin;
 

@@ -23,8 +23,8 @@ export default function CountUp({ value }: { value: string }) {
     if (!el || !target) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduce || !("IntersectionObserver" in window)) {
-      setN(target);
-      return;
+      const frame = requestAnimationFrame(() => setN(target));
+      return () => cancelAnimationFrame(frame);
     }
     const io = new IntersectionObserver(
       (entries) => {

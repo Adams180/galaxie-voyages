@@ -1,4 +1,6 @@
 import { addNews, deleteNews, listNews, newsStorageReady } from "@/lib/news";
+import { migratedLegacyIds } from "@/lib/newsroom";
+import { timingSafeEqual } from "node:crypto";
 
 // News feed API.
 //  GET                      → public list of published items
@@ -10,14 +12,21 @@ import { addNews, deleteNews, listNews, newsStorageReady } from "@/lib/news";
 // publish — share it with select staff, or keep it to a single administrator.
 export const dynamic = "force-dynamic";
 
-const ADMIN_TOKEN = process.env.NEWS_ADMIN_TOKEN ?? "";
+const ADMIN_TOKEN = process.env.NEWS_LEGACY_CUTOVER === "true" ? "" : process.env.NEWS_ADMIN_TOKEN ?? "";
 
-const authorized = (request: Request) =>
-  ADMIN_TOKEN !== "" && request.headers.get("x-news-token") === ADMIN_TOKEN;
+const authorized = (request: Request) => {
+  const actual=Buffer.from(request.headers.get("x-news-token")??"");
+  const expected=Buffer.from(ADMIN_TOKEN);
+  return !!expected.length&&actual.length===expected.length&&timingSafeEqual(expected,actual);
+};
 
 export async function GET() {
-  const items = await listNews();
-  return Response.json({ enabled: newsStorageReady(), items });
+  if (process.env.NEWS_LEGACY_CUTOVER==="true") return Response.json({enabled:false,items:[]});
+  try {
+    const migrated=await migratedLegacyIds();
+    const items=(await listNews()).filter((article)=>!migrated.has(article.id));
+    return Response.json({enabled:newsStorageReady(),items},{headers:{"Cache-Control":"no-store"}});
+  } catch {return Response.json({enabled:false,items:[]},{status:503});}
 }
 
 export async function POST(request: Request) {

@@ -1,19 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
+
+const theme = () => document.documentElement.classList.contains("dark");
+const initialTheme = () => true;
+function watchTheme(listener: () => void) {
+  const observer = new MutationObserver(listener);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => observer.disconnect();
+}
 
 export default function ThemeToggle({ label }: { label: string }) {
-  const [dark, setDark] = useState(true);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-    setDark(document.documentElement.classList.contains("dark"));
-  }, []);
+  const dark = useSyncExternalStore(watchTheme, theme, initialTheme);
 
   const toggle = () => {
     const next = !dark;
-    setDark(next);
     document.documentElement.classList.toggle("dark", next);
     try {
       localStorage.setItem("theme", next ? "dark" : "light");
@@ -31,7 +32,7 @@ export default function ThemeToggle({ label }: { label: string }) {
       className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line text-current transition hover:bg-elevated"
     >
       {/* render a stable icon until mounted to avoid hydration mismatch */}
-      {mounted && !dark ? (
+      {!dark ? (
         // sun
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
           <circle cx="12" cy="12" r="4" />

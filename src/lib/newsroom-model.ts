@@ -85,6 +85,7 @@ export type Article = {
 
 export type ArticleInput = {
   id?: string;
+  expectedUpdatedAt?: number;
   slug?: string;
   status: ArticleStatus;
   primaryLocale: Locale;

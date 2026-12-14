@@ -7,8 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test 'src/**/*.test.ts'",
-    "test:e2e": "node tests/e2e/smoke.cjs"
+    "test": "node --experimental-strip-types --test \"src/**/*.test.ts\"",
+    "test:e2e": "node tests/e2e/smoke.cjs",
+    "test:e2e:platform": "node tests/e2e/platform.mjs"
   },
   "dependencies": {
     "@auth/upstash-redis-adapter": "^2.11.3",
@@ -20,20 +21,25 @@
     "@upstash/redis": "^1.38.0",
     "@vercel/blob": "^2.8.2",
     "marked": "^18.1.3",
-    "next": "16.2.9",
+    "next": "16.4.5",
     "next-auth": "5.0.0-beta.32",
+    "pg": "^8.23.1",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "sanitize-html": "^2.18.1"
+    "sanitize-html": "^2.18.1",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/sanitize-html": "^2.16.2",
     "eslint": "^9",
-    "eslint-config-next": "16.2.9",
+    "eslint-config-next": "16.4.5",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

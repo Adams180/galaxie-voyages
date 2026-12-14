@@ -1,17 +1,20 @@
 import Link from "next/link";
 import Logo from "./Logo";
-import { contact } from "@/lib/data";
+import { siteContact } from "@/lib/platform/public-site";
 import type { Dictionary } from "@/lib/i18n";
 
-export default function SiteFooter({
+export default async function SiteFooter({
   lang,
   dict,
+  managedLinks = [],
 }: {
   lang: string;
   dict: Dictionary;
+  managedLinks?: {id:string;href:string;label:string}[];
 }) {
   const f = dict.footer;
   const nav = dict.nav;
+  const contact = await siteContact();
 
   return (
     <footer className="mt-auto border-t border-line bg-band text-muted">
@@ -33,6 +36,9 @@ export default function SiteFooter({
             {f.quickLinks}
           </h3>
           <ul className="mt-4 space-y-2 text-sm">
+            <li><Link href={`/${lang}/agencies`}>{lang==="fr"?"Agences":"Agencies"}</Link></li>
+            <li><Link href={`/${lang}/lost-found`}>{lang==="fr"?"Objets et documents retrouvés":"Lost and Found"}</Link></li>
+            {managedLinks.map((link)=><li key={link.id}><Link href={link.href}>{link.label}</Link></li>)}
             <li><Link className="hover:text-accent" href={`/${lang}`}>{nav.home}</Link></li>
             <li><Link className="hover:text-accent" href={`/${lang}/destinations`}>{nav.destinations}</Link></li>
             <li><Link className="hover:text-accent" href={`/${lang}/services`}>{nav.offers}</Link></li>

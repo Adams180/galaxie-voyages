@@ -98,6 +98,7 @@ export default async function ArticlePage({
           <div className="relative mb-8 aspect-[16/9] w-full overflow-hidden rounded-2xl border border-line bg-elevated">
             <Image
               src={a.image.url}
+              unoptimized={a.image.url.startsWith("https://")}
               alt={a.image.alt || t.title}
               fill
               sizes="(max-width: 768px) 100vw, 768px"

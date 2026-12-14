@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { getDictionary, isLocale } from "@/lib/i18n";
+import ManagedSections from "@/components/ManagedSections";
 
 export default async function AboutPage({ params }: PageProps<"/[lang]/about">) {
   const { lang } = await params;
@@ -82,6 +83,7 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
           <p className="mt-10 text-center text-sm text-muted">{a.parentNote}</p>
         </div>
       </section>
+      <ManagedSections lang={lang} module="pages" filter="about"/>
     </>
   );
 }

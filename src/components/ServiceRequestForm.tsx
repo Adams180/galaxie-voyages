@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 export type ServiceFormLabels = {
   note: string;
@@ -41,6 +41,8 @@ export default function ServiceRequestForm({
   labels: ServiceFormLabels;
 }) {
   const [status, setStatus] = useState<Status>("idle");
+  const [reference, setReference] = useState("");
+  const attempt = useRef({ body: "", id: "" });
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -51,17 +53,20 @@ export default function ServiceRequestForm({
       fields[key] = String(value);
     });
     setStatus("sending");
+    const body = JSON.stringify({variant, fields});
+    if (attempt.current.body !== body) attempt.current = {body, id: crypto.randomUUID()};
     try {
       const res = await fetch("/api/service-request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ variant, fields }),
+        body: JSON.stringify({ variant, fields, website: fields.website, requestId: attempt.current.id }),
       });
+      const data = await res.json().catch(() => null);
       if (res.ok) {
+        setReference(data?.reference ?? "");
         setStatus("success");
         return;
       }
-      const data = await res.json().catch(() => null);
       setStatus(data?.enabled === false ? "disabled" : "error");
     } catch {
       setStatus("error");
@@ -71,7 +76,7 @@ export default function ServiceRequestForm({
   if (status === "success") {
     return (
       <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-6 text-sm text-emerald-600 dark:text-emerald-300">
-        ✓ {labels.success}
+        ✓ {labels.success} {reference && <strong>{reference}</strong>}
       </div>
     );
   }
