@@ -1,3 +1,4 @@
+import HolidayFares from "@/components/HolidayFares";
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -33,6 +34,8 @@ export default async function DestinationsPage({
           </p>
         )}
       </PageHero>
+
+      <HolidayFares lang={lang} full />
 
       <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
         <div

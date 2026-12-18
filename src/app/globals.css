@@ -334,3 +334,17 @@ body {
   padding: 0.5em 0.75em;
   text-align: left;
 }
+
+/* Quiet seasonal treatment: blue enamel and warm gold from the fare poster. */
+.gv-holiday-card {
+  color: #fff;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgb(71 128 237 / 42%), transparent 56%),
+    linear-gradient(125deg, #071b43 0%, #103574 58%, #17469a 100%);
+  box-shadow: 0 10px 28px rgb(10 34 82 / 14%);
+}
+.dark .gv-holiday-card {
+  background:
+    radial-gradient(ellipse at 100% 0%, rgb(71 128 237 / 27%), transparent 58%),
+    linear-gradient(125deg, #091630 0%, #102654 62%, #173c84 100%);
+}
