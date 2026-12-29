@@ -1,3 +1,4 @@
+import HolidayFares from "@/components/HolidayFares";
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -100,6 +101,8 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       </section>
       <PublishedNotices lang={lang}/>
       <ManagedSections lang={lang} module="pages" filter="home-intro"/>
+
+      <HolidayFares lang={lang} />
 
       {/* ── Stats ── */}
       <section className="border-y border-line bg-band">
